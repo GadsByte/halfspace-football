@@ -2,22 +2,27 @@
 
 Turn-based 11-a-side football. Play against the computer, share a device in local versus or practise a specific position. Match progress stays in this browser.
 
-## Tactical update (v0.3)
-Select **New match → Revised · tactical movement** (the default). Classic retains the original shared command-point movement and strongest-interceptor passing rules. Existing browser saves keep Classic rules until a new match begins.
+## Movement & match mechanics (v0.4)
+
+Select **New match → v0.4 · Match engine overhaul** (the default). The older v0.3 tactical rules and Classic are still selectable; existing browser saves retain their original rules.
 
 - **4 command points (CP)** per turn, maximum two CP-spending actions per player.
-- **Personal movement:** Each outfielder has one movement point (MP) on their team's turn. Reposition one adjacent empty cell off the ball for 0 CP and 2 energy. Sprint costs 2 CP and consumes the player's MP. Pace 1 cannot sprint; pace 2–3 reaches up to two cells; pace 4–5 reaches up to three. Keepers use CP to move.
-- **Team instructions:** Select a possession-appropriate tactical preset, inspect the movement arrows, optionally hold or edit individual players, then confirm. Every player who moves spends their own unused MP and 2 energy. No resources are spent on a preview. Movement expires when a turn ends.
-- **Passing:** Ground passes cost 1 CP and lofts cost 2 CP. The revised engine combines the passer's execution, each opposing interception threat, and the receiver's control. Green, amber and red destinations identify clear, contested and blocked lanes; select one for the exact success probability and a breakdown. Interception (INT) is initially based on each original player's tackling rating and is ready for independently rated players in a later update.
-- **Clearance:** Any ball carrier can clear to a free square 3–8 cells away and at least two columns forward. Costs 1 CP and 3 energy, creates a loose ball and immediately ends the turn. No guaranteed receiving teammate.
-- **Tackle / collect:** Adjacent supported tackles and collecting a loose ball cost 1 CP. Free movement cannot collect the ball. A failed pass or dribble ends the turn. Shots cost 2 CP and end the turn.
+- **Personal movement:** Outfielders receive 2 MP per turn, or 3 with a base stamina rating of 4–5. Each empty adjacent off-ball tile costs 1 MP and 1 energy (0 CP). Sprint costs 2 CP and 6 energy without consuming MP. Pace determines sprint range; each player may sprint or slide tackle once per turn.
+- **Group movement:** Select a defensive, midfield, attacking or full outfield unit, tap players individually or drag a selection box on desktop. Choose a direction and 1–3 tiles; preview the movement and hold or shorten individual routes before confirming. Each player spends their own MP and energy. Blocked or exhausted players stop rather than overlap.
+- **Tactical instructions:** Choose a possession-appropriate preset, inspect the movement arrows, optionally hold or edit individual players, then confirm. No resources are spent during previews.
+- **Passing:** Ground passes cost 1 CP and lofts cost 2 CP. Passing execution, interception threats along the lane and receiver control determine the displayed success chance. The fictional squads' interception rating is initially based on their tackling rating.
+- **Slide tackle:** Challenge the opposing ball carrier within sprint range, with a legal landing next to them (2 CP, 8 energy). A failed challenge can be clean, a foul or a booking. Standing tackles remain 1 CP, 4 energy and carry less disciplinary risk.
+- **Discipline:** Fouls in the defending penalty area award a penalty; choose a taker before play resumes. Two yellows dismiss a player. A dismissed goalkeeper must be replaced by an outfielder; fewer than seven players ends the match. Outside the box, the fouled player retains possession and the turn ends.
+- **Goalkeeper positioning:** Shooting previews distinguish the chance of hitting the target from the chance of being saved. A keeper directly in the shot path improves the save probability; moving away from the shot line or leaving the goal exposed reduces it.
+- **Crosses:** From the wide final third, target an eligible onside teammate in the box for 2 CP and 2 energy. Choose the first-time shot target. Delivery depends on passing, receiver control, proximity and marking. A successful cross triggers an immediate shot (3 receiver energy, no additional CP); the sequence ends the turn.
+- **Clearance:** Clear to an empty square 3–8 cells away and at least two columns forward for 1 CP and 3 energy. This creates a loose ball and ends the turn.
 
-A match remains 24 rounds on the 15 × 9 pitch. The new system is a playtest release; shooting and passing balance will need human feedback. Squad selection and reactive opponent movement are separate future updates.
+A match remains 24 rounds on a 15 × 9 grid. Use Practice to try crossing, a sliding tackle in the box and an exposed goalkeeper. These are playtest mechanics; their probabilities and AI tactics are subject to feedback.
 
 ## Hosting
 
 Cloudflare Workers static assets are configured through `wrangler.jsonc`; the existing Git deployment uses the main branch. Runtime files are static and relative, with no compilation or backend required. GitHub Pages also works using **main**, **/ (root)** as the deploy source.
 
-For local play, run `python -m http.server 8000` in the repo and open http://localhost:8000/. Run `node test.mjs` (Node 22+) for deterministic engine checks, Classic regressions and AI-v-AI simulations.
+For local play, run `python -m http.server 8000` in the repo and open http://localhost:8000/. Run `node test.mjs` (Node 22+) for deterministic engine checks, Classic and v0.3 regressions, and AI-v-AI simulations.
 
-The game has fixed fictional squads, simplified restarts, and a heuristic AI. No fouls, corners, substitutions, online multiplayer or persistent league yet.
+The game has fixed fictional squads, simplified restarts, and a heuristic AI. Custom squad selection, straight reds, corners, substitutions, online multiplayer and a persistent league are not yet included.

@@ -510,3 +510,27 @@ summary {
 .odds-row {line-height:1.3;margin:5px 0}
 .warning {color:#8d4b12;font-size:12px;margin:8px 0;background:#fff2cd;padding:6px;border-radius:5px}
 @media(max-width:600px){.odds-tag{font-size:7px;padding:1px}.ghost-number{font-size:8px}.plan-list{max-height:180px}.team-instructions .tactics button{flex:1 0 29%}}
+
+/* v0.4: group movement and set-piece states */
+.group-panel,.restart-panel{background:#f4f6f2;border:1px solid #dce3d8;border-radius:10px;padding:10px;margin:0 0 12px}
+.group-panel>.row button{font-size:11px;padding:5px 8px}
+.group-lines{margin:8px 0}
+.group-lines button{font-size:11px;padding:8px 3px}
+.group-controls{display:flex;gap:12px;align-items:center;margin:9px 0}
+.direction-grid{display:grid;grid-template-columns:repeat(3,minmax(32px,1fr));gap:4px;flex:1}
+.direction-grid button{font-size:19px;line-height:1;padding:8px 4px;min-height:36px}
+.direction-centre{font-size:10px;display:grid;place-items:center;color:#48604c}
+.group-distance{flex:1}
+.group-distance .actions{gap:3px}
+.group-distance button{min-width:28px;flex:1;padding:9px 2px}
+.group-result{flex:1;font-size:12px}
+.group-result small{font-size:10px;letter-spacing:.1px}
+.group-chosen{background:#b5ff9333;box-shadow:inset 0 0 0 2px #c4fa54}
+.group-chosen .token{outline:3px solid #c4fa54;outline-offset:0}
+#drag-box{position:fixed;z-index:20;pointer-events:none;border:2px dashed #c4fa54;background:#c4fa5433}
+#pitch{user-select:none}
+.mp-dot{width:auto;min-width:12%;aspect-ratio:auto;padding:0 2px;line-height:1.05;color:#153e24;font-size:clamp(7px,1vw,10px);font-weight:800}
+.card-mark{position:absolute;z-index:2;top:4%;right:6%;width:15%;height:24%;background:#ffd34a;box-shadow:0 0 0 1px #392c0a;border-radius:1px;transform:rotate(7deg)}
+.restart-list{display:grid;grid-template-columns:1fr;gap:4px;max-height:260px;overflow:auto}
+.restart-list button{text-align:left;font-size:12px;padding:9px}
+@media(max-width:600px){.direction-grid button{min-height:44px}.group-lines button{min-height:40px}.group-chosen .token{outline-width:2px}.mp-dot{font-size:7px;padding:0 1px}}

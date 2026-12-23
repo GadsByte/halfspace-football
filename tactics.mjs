@@ -1,4 +1,4 @@
-import { shapes, depth, dist, limit, line, rating, revised, canReposition, planStamp } from "./engine.mjs";
+import { shapes, depth, dist, limit, line, rating, revised, overhaul, activePlayers, isKeeper, moveCost, spendMove, finished, canReposition, planStamp } from "./engine.mjs?v=04";
 
 export const instructions = {
   advance: {label:"Push up", description:"Advance the lines together while retaining defensive cover.", attack:true},
@@ -27,8 +27,8 @@ function objective(s,p,q,k){
   const offset=bound(Math.round((bx-6)*0.55),-2,back?4:6);
   let tx=bound(sx+offset,1,13), ty=sy;
   let weight=1.2, support=0, pressing=0;
-  const own=s.ps.filter(o=>o.t===t && o.id!==p.id);
-  const foes=s.ps.filter(o=>o.t!==t);
+  const own=activePlayers(s).filter(o=>o.t===t && o.id!==p.id);
+  const foes=activePlayers(s).filter(o=>o.t!==t);
   const d=dist(q,b);
   if(k==="advance"){tx=bound(depth(p,t)+1,1,back?Math.max(4,bx-2):Math.min(13,limit(s)));ty=sy;}
   if(k==="wide"){ty=wide?bound(sy+side*2,0,8):sy;tx=bound(tx+Number(!back),1,13);}
@@ -45,7 +45,7 @@ function objective(s,p,q,k){
   }
   if(k==="hold"){tx=back?Math.min(tx,Math.max(2,bx-2)):tx;}
   if(k==="press"){
-    const pressers=own.concat(p).filter(o=>o.id%11!==0).sort((a,b2)=>dist(a,b)-dist(b2,b)||rating(b2,3)-rating(a,3)||a.id-b2.id).slice(0,3);
+    const pressers=own.concat(p).filter(o=>!isKeeper(s,o)).sort((a,b2)=>dist(a,b)-dist(b2,b)||rating(b2,3)-rating(a,3)||a.id-b2.id).slice(0,3);
     if(pressers.some(o=>o.id===p.id)){pressing=4.5;weight=.4;}
     else {tx=Math.min(tx,Math.max(2,bx-1));ty=bound(sy+Math.sign(b.y-4),0,8);}
   }
@@ -69,10 +69,10 @@ function objective(s,p,q,k){
 }
 export function makePlan(s,k,overrides={}){
   const plan={kind:"TeamPlan", instruction:k,label:instructions[k]?.label??"Team movement",stamp:planStamp(s),moves:[],options:{},invalid:[]};
-  if(!revised(s)||!availableInstructions(s).includes(k)||s.half||s.turn>=48)return plan;
+  if(!revised(s)||!availableInstructions(s).includes(k)||s.half||finished(s)||s.pending)return plan;
   const temp={...s,ps:s.ps.map(p=>({...p}))};
   const forward=["advance","behind","overlap","step","wide"].includes(k);
-  const ordered=temp.ps.filter(p=>p.t===s.t&&p.id%11!==0&&p.mp&&p.e>=2&&p.id!==s.ball)
+  const ordered=activePlayers(temp).filter(p=>p.t===s.t&&!isKeeper(s,p)&&p.mp&&p.e>=moveCost(s)&&p.id!==s.ball)
     .sort((a,b)=>(forward?depth(b,s.t)-depth(a,s.t):depth(a,s.t)-depth(b,s.t))||a.id-b.id);
   for(const p of ordered){
     const choices=[];
@@ -91,8 +91,45 @@ export function makePlan(s,k,overrides={}){
     }
     if(target){
       plan.moves.push({id:p.id,fromX:p.x,fromY:p.y,x:target.x,y:target.y});
-      Object.assign(p,{x:target.x,y:target.y,mp:false,e:p.e-2});
+      spendMove(temp,p,target);
     }
   }
   return plan;
 }
+
+export function groupIds(s,lineName){
+  const defenders=s.forms[s.t]==="5-3-2"?5:4, attackers=s.forms[s.t]==="4-3-3"?8:9;
+  return activePlayers(s).filter(p=>p.t===s.t&&!isKeeper(s,p)).filter(p=>{
+    const slot=p.id%11;
+    return lineName==="all"||
+      (lineName==="defence"&&slot<=defenders)||
+      (lineName==="midfield"&&slot>defenders&&slot<attackers)||
+      (lineName==="attack"&&slot>=attackers);
+  }).map(p=>p.id);
+}
+export function makeGroupPlan(s,ids,dx,dy,distance,overrides={}){
+  const plan={kind:"GroupPlan",label:"Group movement",stamp:planStamp(s),selected:[...new Set(ids)],dx,dy,distance,overrides,moves:[],invalid:[],results:[]};
+  if(!overhaul(s)||s.pending||finished(s)||s.half||!Number.isInteger(dx)||!Number.isInteger(dy)||Math.abs(dx)>1||Math.abs(dy)>1||!Math.abs(dx)&&!Math.abs(dy)||!Number.isInteger(distance)||distance<1||distance>3)return plan;
+  const temp={...s,ps:s.ps.map(p=>({...p}))}, stopped=new Set();
+  const ordered=plan.selected.map(id=>temp.ps[id]).filter(p=>p).sort((a,b)=>(b.x*dx+b.y*dy)-(a.x*dx+a.y*dy)||a.id-b.id);
+  const counts=new Map();
+  for(let step=0;step<distance;step++){
+    for(const p of ordered){
+      if(stopped.has(p.id))continue;
+      const cap=Object.hasOwn(overrides,p.id)?Math.max(0,Math.min(distance,overrides[p.id])):distance;
+      const q={x:p.x+dx,y:p.y+dy};
+      if(step>=cap||!canReposition(temp,p,q)){stopped.add(p.id);continue;}
+      plan.moves.push({id:p.id,fromX:p.x,fromY:p.y,...q,step});
+      counts.set(p.id,(counts.get(p.id)||0)+1);spendMove(temp,p,q);
+    }
+  }
+  plan.results=ordered.map(p=>{
+    const original=s.ps[p.id],steps=counts.get(p.id)||0;
+    let reason=steps===distance?"Complete":steps===(overrides[p.id]??distance)?"Held / limited":
+      !isActiveCompat(original)||original.t!==s.t||isKeeper(s,original)||original.id===s.ball?"Ineligible":
+      !p.mp?"MP limit":p.e<moveCost(s)?"Energy limit":"Blocked";
+    return {id:p.id,steps,reason,x:p.x,y:p.y,mp:p.mp,energy:p.e};
+  });
+  return plan;
+}
+const isActiveCompat=p=>p.active!==false;

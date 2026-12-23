@@ -1,6 +1,11 @@
-import { legal, dist, depth, limit, rating, revised } from "./engine.mjs";
-import { makePlan } from "./tactics.mjs";
+import { legal, dist, depth, limit, rating, revised, overhaul, activePlayers, isKeeper, actingTeam, spendMove, shotPreview } from "./engine.mjs?v=04";
+import { makePlan, makeGroupPlan, groupIds } from "./tactics.mjs?v=04";
 export function choose(s) {
+  if(s.pending){
+    const options=activePlayers(s).filter(p=>p.t===actingTeam(s)).flatMap(p=>legal(s,p.id));
+    if(s.pending.kind==="keeper")return options.sort((a,b)=>rating(s.ps[b.id],6)-rating(s.ps[a.id],6)||rating(s.ps[b.id],1)-rating(s.ps[a.id],1)||a.id-b.id)[0];
+    return options.sort((a,b)=>b.chance-a.chance||rating(s.ps[b.id],2)-rating(s.ps[a.id],2)||a.id-b.id)[0];
+  }
   const b = s.ps[s.ball] || s.loose,
     t = s.t,
     attack = b.t === t,
@@ -12,14 +17,15 @@ export function choose(s) {
       // Compare coordinated movement plans by the resulting carrier's safe outlets
       // and immediate threat. Use copies only; never preview by rolling the engine.
       let value=-Infinity;
-      for(const command of [instruction,"wide","support","behind","hold"].filter((v,i,a)=>a.indexOf(v)===i)){
-        const candidate=makePlan(s,command);
+      const candidates=[instruction,"wide","support","behind","hold"].filter((v,i,a)=>a.indexOf(v)===i).map(command=>makePlan(s,command));
+      if(overhaul(s)) candidates.push(makeGroupPlan(s,groupIds(s,"attack"),t?-1:1,0,2),makeGroupPlan(s,groupIds(s,"midfield"),t?-1:1,0,1));
+      for(const candidate of candidates){
         const temp={...s,ps:s.ps.map(p=>({...p}))};
-        for(const move of candidate.moves)Object.assign(temp.ps[move.id],{x:move.x,y:move.y,mp:false,e:temp.ps[move.id].e-2});
+        for(const move of candidate.moves)spendMove(temp,temp.ps[move.id],move);
         const options=legal(temp,b.id);
-        const merits=options.filter(a=>["Pass","Loft","Dribble","Shoot"].includes(a.kind)).map(a=>{
+        const merits=options.filter(a=>["Pass","Loft","Dribble","Shoot","Cross"].includes(a.kind)).map(a=>{
           const odds=a.chance/100, gain=depth(a,t)-depth(b,t);
-          return a.kind==="Shoot"?odds*50 : odds* (10+Math.max(0,gain)*5+(depth(a,t)>=10&&s.cp>=a.cost+2?10:0))-10*(1-odds);
+          return ["Shoot","Cross"].includes(a.kind)?odds*(overhaul(s)?65:50) : odds* (10+Math.max(0,gain)*5+(depth(a,t)>=10&&s.cp>=a.cost+2?10:0))-10*(1-odds);
         }).sort((a,b)=>b-a);
         const score=(merits[0]??0)+.3*(merits[1]??0)-.08*candidate.moves.length;
         if(score>value){value=score;plan=candidate;}
@@ -27,13 +33,13 @@ export function choose(s) {
     }
     if(plan.moves.length) return plan;
   }
-  const foes = s.ps.filter((q) => q.t !== t);
+  const foes = activePlayers(s).filter((q) => q.t !== t);
   const pressure = (p) => foes.filter((o) => dist(o, p) === 1).length;
   const noise = { Easy: 12, Standard: 4, Expert: 1 }[s.mode] ?? 4;
   const safeOutlet=revised(s)&&attack&&legal(s,b.id).some(a=>["Pass","Loft","Dribble"].includes(a.kind)&&a.chance>=75&&depth(a,t)>=depth(b,t)-1);
   let best = null,
     value = -Infinity;
-  for (const p of s.ps)
+  for (const p of activePlayers(s))
     for (const a of legal(s, p.id)) {
       const k = a.kind,
         d = dist(b, a),
@@ -49,11 +55,19 @@ export function choose(s) {
         // Emergency release when trapped deep. Prefer safe restart options and avoid
         // delivering the loose ball directly to an opposing player.
         if(depth(b,t)>4 || pressure(b)===0 || safeOutlet) continue;
-        const rivals=s.ps.filter(o=>o.t!==t), allies=s.ps.filter(o=>o.t===t&&o.id!==p.id);
+        const rivals=activePlayers(s).filter(o=>o.t!==t), allies=activePlayers(s).filter(o=>o.t===t&&o.id!==p.id);
         const gap=Math.min(...rivals.map(o=>dist(o,a)))-Math.min(...allies.map(o=>dist(o,a)));
         v=3+pressure(b)*4+progress*.7+gap*2;
-      } else if (k === "Shoot") v = (s.cp >= 3 && !p.used ? 0 : 13) + odds * 80;
-      else if (k === "Tackle") v = 25 + odds * 32;
+      } else if (k === "Shoot" || k==="Cross") v = (s.cp >= 3 && !p.used ? 0 : 13) + odds * 80 + (overhaul(s)&&k==="Cross"?3:0);
+      else if (["Tackle","Slide tackle"].includes(k)) {
+        v=25+odds*32;
+        if(overhaul(s))v-=a.preview.foul*.35+a.preview.penalty*.75+a.preview.booking*(p.yellows?1.1:.25)+(k==="Slide tackle"?5:0);
+      } else if(overhaul(s)&&!attack&&isKeeper(s,p)&&["Move","Sprint"].includes(k)&&s.ball!=null&&depth(b,b.t)>=10){
+        const before=Math.max(...[3,4,5].map(y=>shotPreview(s,b,y).chance));
+        const temp={...s,ps:s.ps.map(o=>o.id===p.id?{...o,x:a.x,y:a.y}:o)};
+        const after=Math.max(...[3,4,5].map(y=>shotPreview(temp,b,y).chance));
+        v=(before-after)*1.4-a.cost*4;
+      }
       else if (!attack) {
         v =
           (dist(p, b) - d) * 5 -
@@ -100,5 +114,5 @@ export function choose(s) {
         value = v;
       }
     }
-  return best;
+  return overhaul(s)&&value<=-3?null:best;
 }
