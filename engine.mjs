@@ -42,7 +42,9 @@ export const dist = (a, b) =>
   Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 export const depth = (p, t) => (t ? 14 - p.x : p.x);
 export const rating = (p, i) =>
-  Math.max(1, p.stats[i] - (p.e < 30 ? 2 : p.e < 60 ? 1 : 0));
+  Math.max(1, (p.stats[i] ?? p.stats[3]) - (p.e < 30 ? 2 : p.e < 60 ? 1 : 0));
+export const revised = (s) => s.ruleset === "revised";
+export const sprintRange = (p) => rating(p, 4) < 2 ? 1 : rating(p, 4) >= 4 ? 3 : 2;
 const near = (list, p, max = 2) =>
   Math.min(max, list.filter((q) => dist(q, p) === 1).length);
 const clamp = (n, min = 15, max = 95) => Math.max(min, Math.min(max, n));
@@ -57,6 +59,7 @@ export function kickoff(s, t) {
   s.ball = t * 11 + 9;
   Object.assign(s.ps[s.ball], { x: 7, y: 4 });
   s.assist = null;
+  delete s.loose;
 }
 export function start(
   ids = [0, 1],
@@ -64,6 +67,7 @@ export function start(
   mode = "Standard",
   seed = 1,
   drill = 0,
+  ruleset = "revised",
 ) {
   const ps = ids.flatMap((c, t) =>
     [...squads[c]].map((k, i) => ({
@@ -74,11 +78,13 @@ export function start(
       stats: [...profiles[k]].map(Number),
       e: 100,
       used: 0,
+      mp: false,
     })),
   );
   let first = drill ? 0 : seed % 2;
   const s = {
     ps,
+    ruleset: ruleset === "classic" ? "classic" : "revised",
     ids,
     forms,
     first,
@@ -99,9 +105,14 @@ export function start(
       won: 0,
       interceptions: 0,
       possession: 0,
+      moves: 0,
+      sprints: 0,
+      clearances: 0,
+      receptionsFailed: 0,
     })),
   };
   kickoff(s, first);
+  if (revised(s)) for (const p of ps) { p.stats.push(p.stats[3]); p.mp = p.t === s.t && p.id % 11 !== 0; }
   if (drill === 1) {
     s.ball = 1;
     Object.assign(ps[9], { x: 7, y: 4 });
@@ -126,8 +137,10 @@ export function line(a, b) {
     n = dist(a, b);
   for (let i = 1; i < n; i++) {
     const axis = (k) => {
-      let v = (a[k] * (n - i) + b[k] * i) / n;
-      return v % 1 === 0.5 ? [Math.floor(v), Math.ceil(v)] : [Math.round(v)];
+      const numerator = a[k] * (n - i) + b[k] * i;
+      const floor = Math.floor(numerator / n);
+      const remainder = numerator - floor * n;
+      return remainder * 2 === n ? [floor, floor + 1] : [floor + Number(remainder * 2 > n)];
     };
     for (let x of axis("x")) for (let y of axis("y")) cells.push({ x, y });
   }
@@ -143,16 +156,76 @@ export function limit(s) {
       .sort((a, b) => b - a)[1],
   );
 }
+// Each outcome occupies an integer interval on one roll. The UI uses this same distribution.
+export function passPreview(s, p, q, loft = false) {
+  const opp = s.ps.filter(o => o.t !== p.t);
+  const d = dist(p, q), A = near(opp, p), R = near(opp, q);
+  const PAS = rating(p, 0), CON = rating(q, 1);
+  const execution = loft
+    ? clamp(86 + 4 * (PAS - 3) - 3 * (d - 3) - 6 * A, 45, 96)
+    : clamp(94 + 4 * (PAS - 3) - 4 * Math.max(0, d - 2) - 6 * A, 55, 98);
+  const reception = loft
+    ? clamp(95 + 3 * (CON - 3) - 8 * R, 45, 100)
+    : clamp(98 + 3 * (CON - 3) - 6 * R, 50, 100);
+  const lane = loft ? [] : line(p, q);
+  const threats = opp.map(o => {
+    const direct = lane.some(c => dist(c,o) === 0);
+    const first = lane.find(c => dist(c,o) <= 1);
+    if (!first) return null;
+    const index = dist(p,first);
+    const INT = rating(o,7);
+    return {id:o.id, direct, index, rating:INT, cells:lane.filter(c=>dist(c,o)<=1),
+      risk: direct ? clamp(50+5*(INT-3)-4*(PAS-3),25,65) : clamp(17+4*(INT-3)-2*(PAS-3),5,30)};
+  }).filter(Boolean).sort((a,b)=>a.index-b.index || Number(b.direct)-Number(a.direct) || b.rating-a.rating || a.id-b.id);
+  let remaining = execution;
+  const outcomes = [{kind:"misplaced", odds:100-execution}];
+  for (const threat of threats) {
+    threat.odds = Math.round(remaining * threat.risk / 100);
+    remaining -= threat.odds;
+    outcomes.push({kind:"intercepted", id:threat.id, odds:threat.odds});
+  }
+  const failed = Math.round(remaining * (100-reception) / 100);
+  const marker = opp.filter(o=>dist(o,q)===1).sort((a,b)=>rating(b,7)-rating(a,7)||a.id-b.id)[0];
+  outcomes.push({kind:"reception", id:marker?.id, odds:failed});
+  remaining -= failed;
+  outcomes.push({kind:"complete", odds:remaining});
+  return { execution, reception, threats, outcomes, chance:remaining, A, R, d, lane };
+}
+const inPitch = c => Number.isInteger(c.x) && Number.isInteger(c.y) && c.x>=0 && c.x<15 && c.y>=0 && c.y<9;
+export function canReposition(s, p, q) {
+  return revised(s) && !s.half && s.turn<48 && s.cp>0 && p?.t===s.t && p.id%11!==0 &&
+    p.mp && p.e>=2 && s.ball!==p.id && inPitch(q) && dist(p,q)===1 &&
+    !s.ps.some(o=>dist(o,q)===0) && (s.ball!=null || dist(s.loose,q)!==0);
+}
+export function planStamp(s) {
+  return JSON.stringify([s.ruleset,s.turn,s.t,s.cp,s.ball,s.loose,s.forms,s.ps.map(p=>[p.x,p.y,p.e,p.mp,p.used])]);
+}
+function validatePlan(s, plan) {
+  if (!revised(s) || plan.invalid?.length || plan.stamp !== planStamp(s) || !Array.isArray(plan.moves) || plan.moves.length===0 || plan.moves.length>10) throw Error("Movement plan is stale or empty");
+  const temp = {...s, ps:s.ps.map(p=>({...p}))};
+  for (const move of plan.moves) {
+    const p = temp.ps[move.id];
+    if (!canReposition(temp,p,move)) throw Error("Illegal movement plan");
+    Object.assign(p,{x:move.x,y:move.y,mp:false,e:p.e-2});
+  }
+  return temp.ps;
+}
+function looseNear(s, target) {
+  s.ball = null;
+  s.loose = Array.from({length:135},(_,i)=>({x:i%15,y:Math.floor(i/15)}))
+    .filter(c=>!s.ps.some(o=>dist(o,c)===0))
+    .sort((a,b)=>dist(a,target)-dist(b,target)||a.y-b.y||a.x-b.x)[0];
+}
 export function legal(s, id) {
   const p = s.ps[id],
     t = s.t,
     res = [],
     b = s.ps[s.ball];
-  if (!p || p.t !== t || p.used >= 2 || s.half || s.turn >= 48) return res;
+  if (!p || p.t !== t || (!revised(s) && p.used >= 2) || s.half || s.turn >= 48 || s.cp<=0) return res;
   const own = s.ps.filter((q) => q.t === t),
     opp = s.ps.filter((q) => q.t !== t);
-  const add = (kind, q, cost, energy, chance = 100, rival = null, why = "") => {
-    if (s.cp >= cost && p.e >= energy)
+  const add = (kind, q, cost, energy, chance = 100, rival = null, why = "", extra = {}) => {
+    if (s.cp >= cost && p.e >= energy && (cost === 0 || p.used < 2))
       res.push({
         id,
         kind,
@@ -164,6 +237,7 @@ export function legal(s, id) {
         chance,
         rival: rival?.id,
         why,
+        ...extra,
       });
   };
   const best = (q) => (a, b) =>
@@ -178,6 +252,12 @@ export function legal(s, id) {
       const lane = line(p, q);
       for (const loft of [false, true]) {
         if (loft ? d < 3 : d > 5) continue;
+        if (revised(s)) {
+          const preview = passPreview(s,p,q,loft);
+          add(loft ? "Loft" : "Pass",q,loft?2:1,loft?2:1,preview.chance,null,
+            d+" cells · "+(loft?"Over the ground lane":preview.threats.length+" lane threats")+" · "+A+" pressing", {preview});
+          continue;
+        }
         const threats = opp
           .map((o) => ({
             o,
@@ -214,6 +294,13 @@ export function legal(s, id) {
             A +
             " pressing",
         );
+      }
+    }
+    if (revised(s)) {
+      for(let y=0;y<9;y++) for(let x=0;x<15;x++) {
+        const q={x,y}, d=dist(p,q);
+        if(d>=3 && d<=8 && depth(q,t)-depth(p,t)>=2 && !s.ps.some(o=>dist(o,q)===0))
+          add("Clearance",q,1,3,100,null,"Clear upfield to a loose ball · ends your turn");
       }
     }
     if (depth(p, t) >= 10)
@@ -259,8 +346,7 @@ export function legal(s, id) {
   // Breadth-first reachability. Stop a run immediately on a loose ball.
   const seen = new Set([p.x + 15 * p.y]),
     queue = [{ ...p, n: 0 }];
-  const range =
-    b === p || s.cp < 2 || rating(p, 4) < 2 ? 1 : rating(p, 4) >= 4 ? 3 : 2;
+  const range = b === p || s.cp < 2 || (revised(s) && id%11!==0 && !p.mp) ? 1 : sprintRange(p);
   for (const c of queue) {
     if (c.n >= range) continue;
     for (let x = c.x - 1; x <= c.x + 1; x++)
@@ -299,8 +385,16 @@ export function legal(s, id) {
             o ? "Against " + o.name : "Open space",
           );
         } else {
-          if (q.n === 1) add("Move", q, 1, 2);
-          else add("Sprint", q, 2, 6);
+          if (!revised(s)) {
+            if (q.n === 1) add("Move", q, 1, 2);
+            else add("Sprint", q, 2, 6);
+          } else if (q.n === 1) {
+            if (!b && !dist(q,s.loose)) add("Collect",q,1,2,100,null,"Recover the loose ball",{mp:p.id%11!==0 && p.mp ? 1 : 0});
+            else if(id%11===0) add("Move",q,1,2,100,null,"Keeper movement");
+            else if(canReposition(s,p,q)) add("Reposition",q,0,2,100,null,"One personal movement point",{mp:1});
+          } else if (id%11===0 || p.mp) {
+            add("Sprint",q,2,6,100,null,"Sprint "+q.n+" cells",{mp:id%11===0?0:1});
+          }
           if (b || dist(q, s.loose)) queue.push(q);
         }
       }
@@ -311,6 +405,14 @@ export function play(s, request) {
   if (s.half || s.turn >= 48) throw Error("Inactive match");
   const t = s.t,
     m = s.stats[t];
+  if (request?.kind === "TeamPlan") {
+    const next = validatePlan(s,request);
+    s.ps = next;
+    s.planTurn = s.turn;
+    m.moves = (m.moves ?? 0) + request.moves.length;
+    s.log.unshift({turn:s.turn,t,msg:request.label + " · "+request.moves.length+" players repositioned ("+request.moves.map(v=>s.ps[v.id].name).join(", ")+")"});
+    return;
+  }
   let end = !request,
     goal = false;
   if (request) {
@@ -322,13 +424,14 @@ export function play(s, request) {
       q = s.ps[a.to],
       k = a.kind;
     let roll = 0;
-    if (a.chance < 100) {
+    if (a.preview || a.chance < 100) {
       s.seed = (Math.imul(s.seed, 1664525) + 1013904223) >>> 0;
       roll = Math.floor((s.seed * 100) / 4294967296);
     }
     const ok = roll < a.chance;
     p.e -= a.energy;
-    p.used++;
+    if (a.cost) p.used++;
+    if (a.mp) p.mp = false;
     s.cp -= a.cost;
     let msg = k + (q ? " to " + q.name : "");
     if (k === "Shoot") {
@@ -351,6 +454,36 @@ export function play(s, request) {
               : "Blocked";
       }
       s.assist = null;
+    } else if (k === "Clearance") {
+      m.clearances = (m.clearances ?? 0) + 1;
+      s.assist = null;
+      s.ball = null;
+      s.loose = {x:a.x,y:a.y};
+      end = true;
+      msg = "Cleared upfield · loose ball";
+    } else if (a.preview) {
+      m.passes++;
+      let remainingRoll=roll;
+      const outcome=a.preview.outcomes.find(o=>{if(remainingRoll<o.odds)return true;remainingRoll-=o.odds;return false;});
+      if(outcome.kind==="complete"){
+        m.complete++;
+        s.ball=q.id;
+        s.assist=p.id;
+        msg=k+" to "+q.name;
+      } else {
+        end=true;
+        s.assist=null;
+        if(outcome.kind==="reception") m.receptionsFailed=(m.receptionsFailed??0)+1;
+        if(outcome.id!=null){
+          s.ball=outcome.id;
+          delete s.loose;
+          s.stats[1-t].interceptions++;
+          msg=(outcome.kind==="reception"?"Failed control · lost to ":"Intercepted by ")+s.ps[outcome.id].name;
+        } else {
+          looseNear(s,q);
+          msg=outcome.kind==="reception"?"Failed control · loose ball":"Misplaced pass · loose ball";
+        }
+      }
     } else if (k === "Tackle") {
       p.tried = true;
       m.tackles++;
@@ -385,6 +518,8 @@ export function play(s, request) {
     } else {
       p.x = a.x;
       p.y = a.y;
+      if (k === "Sprint") m.sprints = (m.sprints ?? 0) + 1;
+      else if (k === "Reposition" || k === "Move") m.moves = (m.moves ?? 0) + 1;
       if (s.ball == null && !dist(p, s.loose)) {
         s.ball = p.id;
         delete s.loose;
@@ -412,6 +547,7 @@ export function play(s, request) {
         );
     }
     s.t = s.turn === 24 ? 1 - s.first : 1 - t;
+    if (revised(s)) for(const p of s.ps) p.mp = p.t===s.t && p.id%11!==0;
     s.half = s.turn === 24;
     if (goal && s.turn < 48 && !s.half) kickoff(s, s.t);
   }

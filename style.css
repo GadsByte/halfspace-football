@@ -470,3 +470,43 @@ summary {
     padding: 16px;
   }
 }
+
+/* Revised tactical movement and pass feedback */
+.movement-row {margin-top:9px}
+.movement-row b {font-size:14px;color:#3d2aba}
+.player-move {display:flex;gap:8px;justify-content:space-between;margin:-6px 0 14px}
+.player-move small {letter-spacing:.35px;font-size:10px}
+.team-instructions {margin:0 0 12px;padding:8px 10px;background:#f4f6f2;border:1px solid #dce3d8;border-radius:10px}
+.team-instructions details {margin:0;font-size:13px}
+.team-instructions summary {font-weight:750;color:#22382c}
+.team-instructions summary span {float:right;font-size:11px;color:#497044}
+.tactics {margin-top:9px}
+.tactics button {font-size:12px;padding:9px 4px}
+.plan-summary {margin:10px 0 6px}
+.plan-list {max-height:220px;overflow-y:auto;border-top:1px solid #dce3d8}
+.plan-row {display:flex;align-items:center;gap:5px;border-bottom:1px solid #dce3d8;padding:4px 0}
+.plan-player {flex:1;text-align:left;background:transparent;border:0;padding:5px;font-size:12px}
+.plan-player small {font-size:10px;letter-spacing:.2px}
+.plan-toggle {font-size:11px;padding:7px 6px}
+.mp-dot {position:absolute;width:12%;aspect-ratio:1;border-radius:50%;background:#c4fa54;bottom:4%;left:6%;box-shadow:0 0 0 1px #153e24}
+.risk-clear.target {background:#b5ff9344;box-shadow:inset 0 0 0 2px #b5ff93}
+.risk-contested.target {background:#ffd66e55;box-shadow:inset 0 0 0 2px #ffd66e}
+.risk-blocked.target {background:#ff777766;box-shadow:inset 0 0 0 2px #ff9999}
+.blocker .token {outline:3px solid #ff9999;outline-offset:1px}
+.nearby-threat .token {outline:2px dashed #ffd66e;outline-offset:1px}
+.odds-tag {position:absolute;bottom:0;right:0;background:#122c27;color:#fff;font-size:clamp(8px,1vw,12px);line-height:1.1;padding:2px 3px;border-radius:3px;z-index:1}
+.edit-target {box-shadow:inset 0 0 0 2px #c4fa54;background:#ccff5544}
+.edit-player .token {outline:3px solid #c4fa54;outline-offset:1px}
+.ghost-number {position:absolute;top:3%;right:3%;font-size:10px;color:#d5ff9a;background:#214830b0;padding:1px 3px;border-radius:4px}
+.pass-details {margin-top:10px;background:#f5f6f4;padding:10px;border-radius:8px;font-size:12px}
+.pass-details .row {gap:5px}
+.pass-details details {margin:5px 0 0;font-size:12px}
+.pass-details small {font-size:10px;letter-spacing:.1px}
+.chance-bar {height:7px;background:#e4b8b4;border-radius:5px;overflow:hidden;margin:6px 0}
+.chance-bar span {height:100%;display:block;background:#4d8b45}
+.risk-label {font-size:10px;font-weight:bold;padding:3px 5px;border-radius:3px;background:#e3eedc;color:#2d5d2c;white-space:nowrap}
+.risk-label.contested {background:#fff0c1;color:#73510e}
+.risk-label.blocked {background:#ffe0d9;color:#982e20}
+.odds-row {line-height:1.3;margin:5px 0}
+.warning {color:#8d4b12;font-size:12px;margin:8px 0;background:#fff2cd;padding:6px;border-radius:5px}
+@media(max-width:600px){.odds-tag{font-size:7px;padding:1px}.ghost-number{font-size:8px}.plan-list{max-height:180px}.team-instructions .tactics button{flex:1 0 29%}}
