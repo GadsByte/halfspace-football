@@ -1,0 +1,12 @@
+# Exclude repository metadata and files unrelated to the browser game.
+.git/
+.github/
+.wrangler/
+node_modules/
+.env*
+.dev.vars*
+wrangler.jsonc
+.assetsignore
+.nojekyll
+README.md
+test.mjs

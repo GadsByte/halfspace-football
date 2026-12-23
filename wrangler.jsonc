@@ -1,0 +1,8 @@
+{
+  "name": "halfspace-football",
+  "compatibility_date": "2026-12-23",
+  "assets": {
+    "directory": ".",
+    "run_worker_first": false
+  }
+}
