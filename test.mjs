@@ -276,3 +276,23 @@ for(let i=0;i<totals.matches;i++){
   for(const stat of m.stats)for(const k of Object.keys(totals))if(k!=="goals"&&k!=="matches"&&k!=="abandoned")totals[k]+=stat[k]??0;
 }
 console.log("v0.4",totals);
+
+// Same four-cell delivery with defenders beyond the receiver, away from the lane.
+for(const loft of [false,true]){
+  const opponents=[enemy(11,7,3),enemy(12,7,5)];
+  const preview=(markers,passer=p,receiver=q)=>passPreview({ruleset:"overhaul",ps:[passer,receiver,...markers]},passer,receiver,loft);
+  const cases=[0,1,2].map(n=>preview(opponents.slice(0,n)));
+  assert.deepEqual(cases.map(a=>a.chance),loft?[92,45,14]:[96,53,18]);
+  assert.deepEqual(cases.map(a=>a.marking),["Unmarked","Marked","Double marked"]);
+  for(const a of cases){
+    assert.equal(a.outcomes.reduce((n,o)=>n+o.odds,0),100);
+    assert.equal(a.outcomes.at(-1).odds,a.chance);
+  }
+  assert.equal(preview([{...opponents[0],active:false}]).chance,cases[0].chance);
+  assert.equal(preview([enemy(11,6,3)]).chance,cases[1].chance);
+  assert(preview([enemy(11,1,4)]).chance<cases[0].chance);
+  assert(preview(opponents,p,{...q,stats:[3,5]}).chance>cases[2].chance);
+  const blocked=preview([enemy(11,4,4)]);
+  assert(loft?blocked.chance===cases[0].chance:blocked.chance<cases[1].chance);
+  assert(preview([enemy(11,5,4)]).chance<=cases[1].chance);
+}

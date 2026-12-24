@@ -35,3 +35,9 @@ The **Layout** menu switches between Auto (default), Mobile and Desktop without 
 - The bottom tray keeps player selection, commands, team movement and end-turn controls within reach. Tap **Players** or **Targets** for a larger list-based alternative to selecting small pitch cells. Tap **View pitch** to close the tray and inspect the whole board.
 - Select a command, choose a destination, inspect the odds and confirm. **Details** opens the original probability breakdown. **Team** provides tactical instructions and group movement, including selection by unit or individual players.
 - Mobile end-turn confirmation helps prevent accidental loss of remaining points. Existing saves and Classic/v0.3/v0.4 rules remain compatible; the match engine is unchanged.
+
+## Passing balance (v0.4.2)
+
+In v0.4 matches, each active opponent one tile from the receiver, including diagonals, counts as a marker. Two or more count as double marking. Move the receiver clear or draw defenders away to improve the odds. Lofting bypasses the ground lane, but the receiver still contests the landing. The preview names markers and highlights them on the pitch. One player occupies each tile.
+
+With average attributes, no passer pressure and an unobstructed four-tile route, ground completion is 96%, 53% or 18% for zero, one or multiple markers. Loft completion is 92%, 45% or 14%. Distance, attributes, pressure and ground interceptions can change these figures. Classic and v0.3 retain their previous probabilities.

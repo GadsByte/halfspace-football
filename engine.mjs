@@ -193,21 +193,35 @@ export function passPreview(s, p, q, loft = false) {
   const opp = activePlayers(s).filter(o => o.t !== p.t);
   const d = dist(p, q), A = near(opp, p), R = near(opp, q);
   const PAS = rating(p, 0), CON = rating(q, 1);
-  const execution = loft
+  const tuned = overhaul(s);
+  const markers = opp.filter(o=>dist(o,q)===1)
+    .sort((a,b)=>rating(b,7)-rating(a,7)||a.id-b.id);
+  const marking = R===0 ? "Unmarked" : R===1 ? "Marked" : "Double marked";
+  // Distance and pressure affect the delivery. A contested first touch uses
+  // control against the best nearby interceptor, with a second marker closing space.
+  const execution = tuned ? (loft
+    ? clamp(96 + 2*(PAS-3) - 2*(d-3) - 5*A, 55, 99)
+    : clamp(99 + 2*(PAS-3) - Math.max(0,d-2) - 5*A, 60, 99)) : loft
     ? clamp(86 + 4 * (PAS - 3) - 3 * (d - 3) - 6 * A, 45, 96)
     : clamp(94 + 4 * (PAS - 3) - 4 * Math.max(0, d - 2) - 6 * A, 55, 98);
-  const reception = loft
+  const duel = CON-3 - (markers.length ? rating(markers[0],7)-3 : 0);
+  const reception = tuned ? (R===0
+    ? clamp((loft?98:99) + 2*(CON-3), 90, 100)
+    : R===1 ? clamp((loft?48:55)+5*duel,25,75)
+    : clamp((loft?15:19)+3*duel,5,31)) : loft
     ? clamp(95 + 3 * (CON - 3) - 8 * R, 45, 100)
     : clamp(98 + 3 * (CON - 3) - 6 * R, 50, 100);
   const lane = loft ? [] : line(p, q);
   const threats = opp.map(o => {
     const direct = lane.some(c => dist(c,o) === 0);
+    // Only an actual block can also affect a pass at either endpoint.
+    if(tuned && !direct && (dist(o,q)===1 || dist(o,p)===1)) return null;
     const first = lane.find(c => dist(c,o) <= 1);
     if (!first) return null;
     const index = dist(p,first);
     const INT = rating(o,7);
     return {id:o.id, direct, index, rating:INT, cells:lane.filter(c=>dist(c,o)<=1),
-      risk: direct ? clamp(50+5*(INT-3)-4*(PAS-3),25,65) : clamp(17+4*(INT-3)-2*(PAS-3),5,30)};
+      risk: direct ? clamp(50+5*(INT-3)-4*(PAS-3),25,65) : tuned ? clamp(8+2*(INT-3)-(PAS-3),3,15) : clamp(17+4*(INT-3)-2*(PAS-3),5,30)};
   }).filter(Boolean).sort((a,b)=>a.index-b.index || Number(b.direct)-Number(a.direct) || b.rating-a.rating || a.id-b.id);
   let remaining = execution;
   const outcomes = [{kind:"misplaced", odds:100-execution}];
@@ -217,11 +231,11 @@ export function passPreview(s, p, q, loft = false) {
     outcomes.push({kind:"intercepted", id:threat.id, odds:threat.odds});
   }
   const failed = Math.round(remaining * (100-reception) / 100);
-  const marker = opp.filter(o=>dist(o,q)===1).sort((a,b)=>rating(b,7)-rating(a,7)||a.id-b.id)[0];
+  const marker = markers[0];
   outcomes.push({kind:"reception", id:marker?.id, odds:failed});
   remaining -= failed;
   outcomes.push({kind:"complete", odds:remaining});
-  return { execution, reception, threats, outcomes, chance:remaining, A, R, d, lane };
+  return { execution, reception, threats, outcomes, chance:remaining, A, R, d, lane, ...(tuned ? {marking,markers:markers.map(o=>o.id)} : {}) };
 }
 export function shotPreview(s,p,y,cross=false){
   const t=p.t, q={x:t?-1:15,y}, opp=activePlayers(s).filter(o=>o.t!==t);

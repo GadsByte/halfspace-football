@@ -11,9 +11,9 @@ import {
   dist,
   revised,
   sprintRange, overhaul, activePlayers, isKeeper, mpAllowance, moveCost, finished, actingTeam,
-} from "./engine.mjs?v=04";
-import { choose } from "./ai.mjs?v=04";
-import { instructions, availableInstructions, makePlan, makeGroupPlan, groupIds } from "./tactics.mjs?v=04";
+} from "./engine.mjs?v=042";
+import { choose } from "./ai.mjs?v=042";
+import { instructions, availableInstructions, makePlan, makeGroupPlan, groupIds } from "./tactics.mjs?v=042";
 const $ = (id) => document.getElementById(id),
   dlg = $("dialog"),
   key = "halfspace-v1";
@@ -70,7 +70,10 @@ function destinationName(a,p) {
 }
 function targetRisk(a) {
   const pr=a.preview; if(!pr)return "";
-  if(pr.threats)return pr.threats.some(o=>o.direct)?"Blocked lane":pr.threats.length?"Contested lane":"Clear lane";
+  if(pr.threats){
+    const lane=a.kind==="Loft"?"Loft":pr.threats.some(o=>o.direct)?"Blocked lane":pr.threats.length?"Contested lane":"Clear lane";
+    return [pr.marking,lane].filter(Boolean).join(" · ");
+  }
   if(pr.type==="tackle")return pr.penalty?"Penalty risk "+pr.penalty+"%":pr.foul?"Foul risk "+pr.foul+"%":"";
   if(pr.type==="cross")return "Delivery "+pr.delivery+"%";
   return "";
@@ -88,7 +91,7 @@ function mobileDock(p,mp,over,auto,plan,unitPlan){
   const target = pick && activePlayers(s).find(q=>q.x===pick.x&&q.y===pick.y);
   const choice = pick ? (kind==="Shoot" ? goalLabel(pick.y) : target ? "#"+shirt(target)+" "+target.name : destinationName(pick,p).split(" · (")[0]) : "choose target";
   let status=over?"Full time":s.half?"Half-time":s.pending?(s.pending.kind==="penalty"?"Penalty awarded":"Choose replacement keeper"):auto?(paused?"Computer paused":"Computer playing…"):group?group.ids.size+" players selected":plan?"Team instructions":kind?kind+" · "+choice:"#"+shirt(p)+" "+p.name+(p.id===s.ball?" · ⚽":"");
-  const info='<div class="dock-info"><b>'+status+'</b><span>'+s.cp+' CP'+(revised(s)?' · '+mp+' MP':'')+'</span></div>';
+  const info='<div class="dock-info"><b>'+(pick?.preview?.marking?pick.preview.marking+" · ":"")+status+'</b><span>'+s.cp+' CP'+(revised(s)?' · '+mp+' MP':'')+'</span></div>';
   let controls="";
   if(over||s.half||s.pending&&!auto)controls=button("Match controls","mobile-commands","primary");
   else if(auto) controls=button(paused?"Continue":"Pause","pause","dark")+button("Match stats","report");
@@ -325,7 +328,11 @@ function render() {
   const displayPlan=unitPlan||plan;
   const editTargets = editPlayer!=null ? plan?.options[editPlayer] || [] : [];
   const mp = activePlayers(s).filter(o=>o.t===s.t).reduce((n,o)=>n+Number(o.mp||0),0), maxMP=activePlayers(s).filter(o=>o.t===s.t).reduce((n,o)=>n+mpAllowance(s,o),0);
-  const risk = a=>a.preview?.threats?.some(o=>o.direct)?"blocked":a.preview?.threats?.length?"contested":"clear";
+  const risk = a=>{
+    const pr=a.preview, markers=pr?.markers?.length??0;
+    if(markers>=2||pr?.threats?.some(o=>o.direct))return "blocked";
+    return markers||pr?.threats?.length?"contested":"clear";
+  };
   const riskColor = a=>({blocked:"#ff9999",contested:"#ffd66e",clear:"#c4fa54"})[risk(a)];
   const edge = (limit(s) + 0.5) * 100;
   let lines = passing || kind==="Cross"
@@ -371,12 +378,13 @@ function render() {
     const editTarget=editTargets.some(a=>a.x===x&&a.y===y);
     const ghost=displayPlan?.moves.filter(a=>a.x===x&&a.y===y).find(a=>displayPlan.moves.filter(m=>m.id===a.id).at(-1)===a);
     const threat=pick?.preview?.threats?.find(o=>q?.id===o.id);
+    const markingPlayer=pick?.preview?.markers?.includes(q?.id);
     const passClass=target&&passing&&target.preview ? " risk-"+risk(target) : "";
     const ball = q ? q === b : !b && !dist(s.loose, { x, y });
     const name =
       (q ? short(q.t) + " " + q.name : "Cell " + (x + 1) + "," + (y + 1)) +
       (ball ? " · ball" : "") + (q?.yellows?" · Yellow card":"") + (q&&group?.ids.has(q.id)?" · Group selected":"") +
-      (target ? " " + kind + " " + target.chance + "%" : "") + (editTarget?" · legal plan destination":"")+(threat?" · "+(threat.direct?"Direct blocker":"Nearby interceptor"):"");
+      (target ? " " + kind + " " + target.chance + "% "+targetRisk(target) : "")+(markingPlayer?" · Marking receiver":"") + (editTarget?" · legal plan destination":"")+(threat?" · "+(threat.direct?"Direct blocker":"Nearby interceptor"):"");
     return (
       '<button title="' +
       name +
@@ -388,7 +396,7 @@ function render() {
       i +
       '" class="cell ' +
       (!q ? "empty " : q === p&&!group ? "chosen " : "")+(q&&group?.ids.has(q.id)?" group-chosen ":"") +
-      (target ? "target" : "") + passClass + (editTarget?" edit-target":"")+(ghost?" ghost-cell":"")+(threat?(threat.direct?" blocker":" nearby-threat"):"") + (q && editPlayer===q.id?" edit-player":"") +
+      (target ? "target" : "") + passClass + (editTarget?" edit-target":"")+(ghost?" ghost-cell":"")+(markingPlayer?" blocker":threat?(threat.direct?" blocker":" nearby-threat"):"") + (q && editPlayer===q.id?" edit-player":"") +
       '">' +
       (q
         ? '<span class="token ' +
@@ -620,8 +628,9 @@ function actionDetails(a){
 }
 function passDetails(a){
   const pr=a.preview;
+  const marking=pr.marking?'<div class="odds-row"><b>'+pr.marking+'</b>'+(pr.markers.length?' · '+pr.markers.map(id=>s.ps[id].name).join(", "):"")+'</div>':"";
   const rows=[["Misplaced pass",pr.outcomes[0].odds],...pr.threats.map(o=>[s.ps[o.id].name+" · "+(o.direct?"Direct block":"Nearby")+" · INT "+o.rating,o.odds]),["Failed reception",pr.outcomes.find(o=>o.kind==="reception").odds]];
-  return '<div class="pass-details"><div class="row"><b>'+a.chance+'% completion</b><span class="risk-label '+(pr.threats.some(o=>o.direct)?"blocked":pr.threats.length?"contested":"clear")+'">'+(pr.threats.some(o=>o.direct)?"Blocked lane":pr.threats.length?"Contested lane":"Clear flight")+'</span></div><div class="chance-bar"><span style="width:'+a.chance+'%"></span></div><small>Execution '+pr.execution+'% · Reception '+pr.reception+'% (conditional)</small><details open><summary>Failure probabilities</summary>'+rows.map(([name,odds])=>'<div class="row odds-row"><span>'+name+'</span><b>'+odds+'%</b></div>').join("")+'</details></div>';
+  return '<div class="pass-details">'+marking+'<div class="row"><b>'+a.chance+'% completion</b><span class="risk-label '+(pr.threats.some(o=>o.direct)?"blocked":pr.threats.length?"contested":"clear")+'">'+(pr.threats.some(o=>o.direct)?"Blocked lane":pr.threats.length?"Contested lane":"Clear flight")+'</span></div><div class="chance-bar"><span style="width:'+a.chance+'%"></span></div><small>Execution '+pr.execution+'% · Reception '+pr.reception+'% (conditional)</small><details open><summary>Failure probabilities</summary>'+rows.map(([name,odds])=>'<div class="row odds-row"><span>'+name+'</span><b>'+odds+'%</b></div>').join("")+'</details></div>';
 }
 function fresh(ids, formations, mode, drill, ruleset="overhaul") {
   s = start(
@@ -775,7 +784,7 @@ document.onclick = (e) => {
 };
 $("guide").onclick = () =>
   modal(
-    "<h2>How to play</h2><p>Violet attacks right (up in portrait mode). Gold attacks left (down in portrait mode). Select a player, choose a command and confirm a highlighted target. Each team has 4 CP; each player can spend CP twice per turn.</p><h3>v0.4 · Move the unit</h3><p>Each outfielder has 2 MP (STA 1–3) or 3 MP (STA 4–5). Each tile costs 1 energy, 0 CP. Tap Group move, select a line or individual players (drag a box with a mouse), choose direction and distance, then confirm. Team instructions remain available. Sprint is 2 CP and does not use MP; one sprint or slide per player per turn. Pace controls range.</p><h3>Pass, cross and shoot</h3><p>Ground passes account for all interception threats. Loft passes bypass interior defenders. Cross from a wide final-third cell to an onside teammate in the box; choose the first-time shot target. The 2-CP cross includes the shot if delivered and ends the turn. Shots show keeper positioning, accuracy and save risk.</p><h3>Defending and discipline</h3><p>Standing tackle costs 1 CP. Slide tackle costs 2 CP, targets the opposing carrier within sprint range and can concede a foul, yellow card or penalty on failure. Two yellows result in dismissal. Free kicks are simplified possession restarts. An awarded penalty has its own prompt. Clearance costs 1 CP, creates a loose ball upfield and ends your turn.</p><p>v0.3 retains its one-MP movement and old tackle/shot rules. Classic uses the original CP movement. Start a new match to change ruleset. Play 24 rounds with a half-time break.</p><h3>Mobile controls</h3><p>Layout automatically adapts to your screen. Use Layout to switch manually. Players and Targets provide large list buttons as an alternative to tapping the pitch. Commands opens the selected player's available actions; View pitch closes the tray. Review the odds before confirming.</p>"+
+    "<h2>How to play</h2><p>Violet attacks right (up in portrait mode). Gold attacks left (down in portrait mode). Select a player, choose a command and confirm a highlighted target. Each team has 4 CP; each player can spend CP twice per turn.</p><h3>v0.4 · Move the unit</h3><p>Each outfielder has 2 MP (STA 1–3) or 3 MP (STA 4–5). Each tile costs 1 energy, 0 CP. Tap Group move, select a line or individual players (drag a box with a mouse), choose direction and distance, then confirm. Team instructions remain available. Sprint is 2 CP and does not use MP; one sprint or slide per player per turn. Pace controls range.</p><h3>Pass, cross and shoot</h3><p>A receiver is marked if one opponent is adjacent, including diagonally. Two or more means double marked. Move into space before passing. Loft passes bypass the ground lane but the receiver still has to beat any markers. These marking rules apply in v0.4. Cross from a wide final-third cell to an onside teammate in the box; choose the first-time shot target. The 2-CP cross includes the shot if delivered and ends the turn. Shots show keeper positioning, accuracy and save risk.</p><h3>Defending and discipline</h3><p>Standing tackle costs 1 CP. Slide tackle costs 2 CP, targets the opposing carrier within sprint range and can concede a foul, yellow card or penalty on failure. Two yellows result in dismissal. Free kicks are simplified possession restarts. An awarded penalty has its own prompt. Clearance costs 1 CP, creates a loose ball upfield and ends your turn.</p><p>v0.3 retains its one-MP movement and old tackle/shot rules. Classic uses the original CP movement. Start a new match to change ruleset. Play 24 rounds with a half-time break.</p><h3>Mobile controls</h3><p>Layout automatically adapts to your screen. Use Layout to switch manually. Players and Targets provide large list buttons as an alternative to tapping the pitch. Commands opens the selected player's available actions; View pitch closes the tray. Review the odds before confirming.</p>"+
       button("Set up a practice drill","setup","wide primary"));
 
 let drag=null,suppressCellClick=false;

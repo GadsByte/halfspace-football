@@ -1,5 +1,5 @@
-import { legal, dist, depth, limit, rating, revised, overhaul, activePlayers, isKeeper, actingTeam, spendMove, shotPreview } from "./engine.mjs?v=04";
-import { makePlan, makeGroupPlan, groupIds } from "./tactics.mjs?v=04";
+import { legal, dist, depth, limit, rating, revised, overhaul, activePlayers, isKeeper, actingTeam, spendMove, shotPreview } from "./engine.mjs?v=042";
+import { makePlan, makeGroupPlan, groupIds } from "./tactics.mjs?v=042";
 export function choose(s) {
   if(s.pending){
     const options=activePlayers(s).filter(p=>p.t===actingTeam(s)).flatMap(p=>legal(s,p.id));

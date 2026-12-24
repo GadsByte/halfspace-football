@@ -1,4 +1,4 @@
-import { shapes, depth, dist, limit, line, rating, revised, overhaul, activePlayers, isKeeper, moveCost, spendMove, finished, canReposition, planStamp } from "./engine.mjs?v=04";
+import { shapes, depth, dist, limit, line, rating, revised, overhaul, activePlayers, isKeeper, moveCost, spendMove, finished, canReposition, planStamp } from "./engine.mjs?v=042";
 
 export const instructions = {
   advance: {label:"Push up", description:"Advance the lines together while retaining defensive cover.", attack:true},
