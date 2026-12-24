@@ -534,3 +534,224 @@ summary {
 .restart-list{display:grid;grid-template-columns:1fr;gap:4px;max-height:260px;overflow:auto}
 .restart-list button{text-align:left;font-size:12px;padding:9px}
 @media(max-width:600px){.direction-grid button{min-height:44px}.group-lines button{min-height:40px}.group-chosen .token{outline-width:2px}.mp-dot{font-size:7px;padding:0 1px}}
+
+/* v0.4.1: touch-first match interface. The desktop rules and layout are unchanged. */
+#mobile-dock[hidden] {display:none}
+#layout-option {color:#e1eadc}
+.mobile-ui {
+  --dock-height: calc(104px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: var(--dock-height);
+}
+.mobile-ui header {
+  padding:8px max(10px,env(safe-area-inset-left,0px)) 8px max(10px,env(safe-area-inset-right,0px));
+  min-height:48px;
+  gap:6px;
+}
+.mobile-ui header strong {font-size:clamp(15px,4.2vw,21px);white-space:nowrap}
+.mobile-ui header i {width:16px;height:12px;margin-right:5px}
+.mobile-ui nav {gap:3px}
+.mobile-ui nav button {padding:8px 7px;min-height:44px;font-size:12px;white-space:nowrap}
+.mobile-ui main {width:min(100% - 12px, 980px)}
+.mobile-ui #score {gap:8px;padding:8px 0;min-height:48px}
+.mobile-ui .team {font-size:clamp(12px,3.2vw,16px);gap:3px;line-height:1.15;min-width:0;letter-spacing:0}
+.mobile-ui .team small {font-size:10px;letter-spacing:0;line-height:1.15;margin-top:3px}
+.mobile-ui .shield {display:none}
+.mobile-ui .clock {font-size:24px;line-height:1.1;letter-spacing:0}
+.mobile-ui .clock small {font-size:10px;margin-top:3px;letter-spacing:.5px}
+.mobile-ui .layout {display:block}
+.mobile-ui .layout section {padding:0 6px;border-radius:12px}
+.mobile-ui .bar {padding:6px 1px;gap:6px;font-size:11px;letter-spacing:.4px;min-height:29px}
+.mobile-ui #feed {padding:7px 1px;min-height:34px;font-size:12px;line-height:1.25}
+.mobile-ui footer {padding:8px 0 2px;font-size:10px}
+.mobile-ui footer button {min-height:44px;font-size:13px}
+.mobile-ui .field {margin:auto;max-width:100%;border-width:1px}
+.mobile-ui .token {font-size:clamp(12px,3.4vw,18px);width:75%;border-width:1.5px}
+.mobile-ui .cell {min-width:0;min-height:0;touch-action:manipulation;overflow:visible}
+.mobile-ui .chosen .token {outline:2px solid var(--mint);outline-offset:1px}
+.mobile-ui .mp-dot {font-size:9px;padding:1px 3px}
+.mobile-ui .odds-tag {font-size:10px;padding:1px 3px}
+.mobile-ui .ghost-number {font-size:10px}
+.mobile-ui .group-chosen .token {outline-width:2px}
+.mobile-ui .card-mark {width:16%;height:23%}
+/* Rotate the drawing, not the text or interactive buttons. Violet attacks up. */
+.portrait-pitch .field {
+  aspect-ratio:3/5;
+  width:min(100%, 468px, max(270px, calc((100dvh - 262px) * .6)));
+  background:repeating-linear-gradient(0deg,#267653 0 6.66667%,#2d805a 6.66667% 13.33333%);
+}
+.portrait-pitch .field svg {
+  inset:auto;
+  width:166.666667%;height:60%;
+  top:50%;left:50%;
+  transform:translate(-50%,-50%) rotate(-90deg);
+}
+.portrait-pitch .field:before,.portrait-pitch .field:after {
+  left:33.333%;right:auto;width:33.333%;height:1.55%;top:auto
+}
+.portrait-pitch .field:before {top:100%}
+.portrait-pitch .field:after {bottom:100%}
+.portrait-pitch #pitch {grid-template-columns:repeat(9,minmax(0,1fr));grid-template-rows:repeat(15,minmax(0,1fr))}
+.portrait-pitch .cell {grid-column:var(--pitch-y);grid-row:var(--portrait-row)}
+/* The dock never scrolls away; the tray scrolls independently and leaves the pitch available. */
+.mobile-ui #mobile-dock {
+  display:flex;flex-direction:column;justify-content:space-between;gap:7px;
+  position:fixed;bottom:0;left:0;right:0;z-index:30;
+  height:var(--dock-height);background:#f8faf7;box-shadow:0 -3px 20px #102f2a26;
+  border-top:1px solid #d0d9d1;
+  padding:9px max(9px,env(safe-area-inset-right,0px)) calc(9px + env(safe-area-inset-bottom,0px)) max(9px,env(safe-area-inset-left,0px));
+}
+.dock-info,.dock-actions {width:min(100%, 720px);margin:auto;display:flex;align-items:center;gap:6px}
+.dock-info {justify-content:space-between;min-width:0;font-size:14px;min-height:25px}
+.dock-info b {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dock-info span {white-space:nowrap;color:#3d2aba;font-size:12px;font-weight:800}
+.dock-actions {flex:1}
+.dock-actions button {flex:1;min-width:0;min-height:46px;padding:8px 5px;font-size:13px;line-height:1.15}
+.mobile-ui #panel {
+  display:none;
+  position:fixed;bottom:var(--dock-height);left:50%;transform:translateX(-50%);
+  width:min(100%,720px);z-index:29;
+  max-height:min(66dvh,calc(100dvh - var(--dock-height) - 54px));overflow-y:auto;
+  border-radius:16px 16px 0 0;border:1px solid #cfd9d1;
+  padding:0;box-shadow:0 -7px 36px #132e2940;
+  overscroll-behavior:contain;
+}
+.mobile-ui #panel.sheet-open {display:block}
+.sheet-top {
+  position:sticky;top:0;z-index:2;
+  display:flex;align-items:center;justify-content:space-between;
+  gap:8px;background:#102f2a;color:white;padding:5px 12px;
+}
+.sheet-top b {font-size:15px}
+.sheet-close {min-height:44px;padding:8px 12px;background:#e9f3e8;color:#19332b;border:none}
+.sheet-body {padding:10px 12px 14px}
+.mobile-ui .sheet-body button,.mobile-ui .sheet-body select,.mobile-ui dialog button,.mobile-ui dialog select {min-height:44px}
+.mobile-ui .sheet-body .actions {gap:6px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.mobile-ui .sheet-body .actions button {padding:10px 6px;font-size:14px}
+.mobile-ui .sheet-body .wide {margin-top:9px}
+.mobile-ui .sheet-body .hint {font-size:13px;margin:8px 0}
+.mobile-ui .sheet-body .attrs {flex-wrap:wrap;gap:5px}
+.mobile-ui .sheet-body .attrs b {min-width:40px;background:#f1f4f0;border-radius:6px;padding:7px 5px;font-size:16px}
+.mobile-ui .sheet-body .attrs small {font-size:11px}
+.mobile-attributes {border:1px solid #d7ded7;background:#f5f7f4;border-radius:8px;padding:7px 9px;margin:0 0 10px}
+.mobile-attributes summary {font-weight:800;padding:7px 0;min-height:36px;font-size:14px;line-height:1.4}
+.mobile-attributes[open] summary {padding-bottom:10px;border-bottom:1px solid #d7ded7;margin-bottom:8px}
+.mobile-player-list,.mobile-target-list {display:grid;gap:5px}
+.mobile-player {display:flex;align-items:center;gap:10px;text-align:left;width:100%;padding:8px 10px;min-height:58px}
+.mobile-shirt {display:grid;place-items:center;background:var(--purple);color:white;width:34px;height:34px;border-radius:50%;font-size:15px;flex:none}
+.mobile-shirt.away {background:#ffca54;color:#171c24;border-radius:8px}
+.mobile-player-name {flex:1;min-width:0}
+.mobile-player-name b {font-size:14px}
+.mobile-player-name small,.mobile-player-meters small {font-size:10px;letter-spacing:0}
+.mobile-player-meters {text-align:right;flex:none}
+.mobile-player-meters b {font-size:15px}
+.mobile-target {display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;width:100%;padding:10px 12px;font-size:14px}
+.mobile-target b {color:#3d2aba;flex:none}
+.mobile-ui .sheet-body .group-lines {grid-template-columns:repeat(3,minmax(0,1fr))}
+.mobile-ui .sheet-body .group-lines button {font-size:12px}
+.mobile-ui .group-panel,.mobile-ui .restart-panel {padding:10px}
+.mobile-ui .group-panel>.row button {font-size:13px;padding:8px 12px}
+.mobile-ui .group-distance .actions {grid-template-columns:repeat(3,minmax(0,1fr))}
+.mobile-ui .direction-grid button {min-height:46px;font-size:23px}
+.mobile-ui .plan-list {max-height:unset;overflow:visible}
+.mobile-ui .plan-toggle {font-size:12px;padding:8px 10px}
+.mobile-ui .plan-player {font-size:14px}
+.mobile-ui .group-result {font-size:14px}
+.mobile-ui .pass-details {font-size:14px;padding:12px}
+.mobile-ui .pass-details small {font-size:12px;line-height:1.45}
+.mobile-ui .odds-row {margin:8px 0}
+.mobile-ui .team-instructions summary {font-size:15px;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mobile-ui .team-instructions .tactics button {font-size:13px}
+.mobile-ui .restart-list {max-height:none}
+.mobile-ui .restart-list button {font-size:14px}
+.mobile-ui dialog {width:min(96%,490px);max-height:90dvh;padding:16px}
+@media(max-width:360px) {
+  .mobile-ui header strong {font-size:14px}
+  .mobile-ui header i {display:none}
+  .mobile-ui nav button {font-size:11px;padding:6px}
+  .mobile-ui #guide {font-size:0}
+  .mobile-ui #guide::after {content:"Help";font-size:11px}
+  .mobile-ui .clock {font-size:21px}
+  .dock-actions button {font-size:12px}
+}
+@media(orientation:landscape) and (max-height:600px) {
+  .mobile-ui .field {width:min(100%,max(480px,calc((100dvh - 185px) * 1.6667)))}
+  .mobile-ui #panel {max-height:calc(100dvh - var(--dock-height) - 12px)}
+  .mobile-ui #score {padding:4px 0;min-height:40px}
+  .mobile-ui header {min-height:40px;padding-top:3px;padding-bottom:3px}
+}
+/* Keep recent match feedback visible above the full pitch on a phone. */
+.mobile-ui .layout section {display:flex;flex-direction:column}
+.mobile-ui .bar {order:0}
+.mobile-ui #feed {
+  order:1;min-height:34px;max-height:44px;overflow:auto;line-height:1.25;
+  background:#153d34;border-radius:5px;padding:5px 7px;margin:0 0 5px;
+  font-size:12px;color:#e0ece4
+}
+.mobile-ui .field {order:2;margin-bottom:7px}
+.portrait-pitch .field {width:min(100%,468px,max(270px,calc((100dvh - 307px) * .6)))}
+.mobile-ui #layout-option {font-weight:700}
+.mobile-ui .dock-actions button {font-size:12px}
+.direction-arrow {display:inline-block;transform:rotate(var(--arrow-rotation));line-height:1}
+.portrait-pitch .field {
+  width:min(100%,468px,max(150px,calc((100dvh - 307px) * .6)))
+}
+.portrait-pitch.large-pitch .field {width:min(100%,468px)}
+.mobile-ui:not(.portrait-pitch) .field {
+  width:min(100%,900px,max(240px,calc((100dvh - 280px) * 1.666667)))
+}
+.mobile-ui.large-pitch:not(.portrait-pitch) .field {width:min(100%,900px)}
+@media(orientation:portrait) and (max-height:700px) {
+  .mobile-ui header {padding-top:4px;padding-bottom:4px}
+  .mobile-ui #score {padding:5px 0}
+  .mobile-ui #feed {min-height:30px;margin-bottom:3px}
+  .portrait-pitch .field {width:min(100%,468px,max(150px,calc((100dvh - 275px) * .6)))}
+  .portrait-pitch.large-pitch .field {width:min(100%,468px)}
+}
+/* In short landscape view, use a side command tray instead of covering half the pitch. */
+@media(orientation:landscape) and (max-height:600px) and (min-width:600px) {
+  .mobile-ui {--side-width:clamp(210px,30vw,300px);--dock-height:calc(174px + env(safe-area-inset-bottom,0px));padding-bottom:0}
+  .mobile-ui main {width:calc(100% - var(--side-width) - 12px);margin:0 0 0 6px}
+  .mobile-ui header {padding:2px 8px;min-height:48px}
+  .mobile-ui #score {padding:2px 0;min-height:40px}
+  .mobile-ui #score .team small {font-size:9px}
+  .mobile-ui #score .clock {font-size:20px}
+  .mobile-ui .layout section {padding:0 4px}
+  .mobile-ui .bar {min-height:22px;padding:3px 2px;font-size:10px}
+  .mobile-ui #feed {min-height:24px;max-height:32px;padding:3px 5px;margin-bottom:3px;font-size:11px}
+  .mobile-ui:not(.portrait-pitch) .field {width:min(100%,max(190px,calc((100dvh - 162px) * 1.666667)))}
+  .mobile-ui.large-pitch:not(.portrait-pitch) .field {width:100%}
+  .mobile-ui #mobile-dock {
+    left:auto;right:0;bottom:0;width:var(--side-width);height:var(--dock-height);
+    padding:8px;gap:4px;border:1px solid #cfd9d1;border-radius:10px 0 0 0;
+  }
+  .mobile-ui #panel {
+    left:auto;right:0;bottom:var(--dock-height);transform:none;width:var(--side-width);
+    max-height:calc(100dvh - var(--dock-height) - 48px);border-radius:10px 0 0 0;
+  }
+  .mobile-ui .dock-info {flex-wrap:wrap;gap:2px;min-height:34px}
+  .mobile-ui .dock-info b {max-width:100%}
+  .mobile-ui .dock-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(44px,1fr)}
+  .mobile-ui .dock-actions button {width:100%;min-height:44px}
+  .mobile-ui .sheet-top {padding:4px 7px;font-size:12px;flex-wrap:wrap}
+  .mobile-ui .sheet-top b {font-size:13px}
+  .mobile-ui .sheet-close {min-height:44px;padding:7px;font-size:12px}
+  .mobile-ui .sheet-body {padding:8px}
+  .mobile-ui .group-controls {flex-wrap:wrap}
+  .mobile-ui .mobile-player {padding:7px 5px;gap:5px}
+}
+@media(orientation:landscape) and (max-height:600px) and (min-width:600px) {
+  .mobile-ui #panel {bottom:0;max-height:calc(100dvh - 48px);z-index:31}
+  .mobile-ui:has(#panel.sheet-open) #mobile-dock {visibility:hidden}
+  .mobile-ui .sheet-body .group-lines {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.mobile-target small {font-size:11px;letter-spacing:0;text-transform:none;line-height:1.3;margin-top:3px}
+@media(orientation:portrait) and (max-height:700px) {
+  .mobile-ui:not(.large-pitch) .token {font-size:clamp(9px,1.8dvh,13px);border-width:1px}
+  .mobile-ui:not(.large-pitch) .mp-dot {font-size:7px;padding:0 2px;bottom:-3%;left:-1%}
+  .mobile-ui:not(.large-pitch) .odds-tag {font-size:8px;padding:0 2px}
+}
+@media(orientation:landscape) and (max-height:600px) {
+  .mobile-ui:not(.large-pitch) .token {font-size:clamp(10px,2.9dvh,16px);border-width:1px}
+  .mobile-ui:not(.large-pitch) .mp-dot {font-size:7px;padding:0 2px;bottom:0;left:0}
+  .mobile-ui:not(.large-pitch) .odds-tag {font-size:8px;padding:0 2px}
+}

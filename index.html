@@ -1,13 +1,13 @@
 <!doctype html>
 <html lang="en">
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Halfspace Football</title>
-  <link rel="stylesheet" href="./style.css?v=04" />
+  <link rel="stylesheet" href="./style.css?v=041" />
   <header>
     <strong><i></i>HALFSPACE <em>FC</em></strong>
     <nav>
-      <button id="guide">How to play</button
+      <button id="layout-option" aria-label="Choose interface layout">Layout</button><button id="guide">How to play</button
       ><button id="setup">New match</button>
     </nav>
   </header>
@@ -54,6 +54,7 @@
       ><button id="report">Match stats &amp; log</button>
     </footer>
   </main>
+  <div id="mobile-dock" aria-label="Match controls" hidden></div>
   <dialog id="dialog"></dialog>
-  <script type="module" src="./app.mjs?v=04"></script>
+  <script type="module" src="./app.mjs?v=041"></script>
 </html>

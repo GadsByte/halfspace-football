@@ -26,3 +26,12 @@ Cloudflare Workers static assets are configured through `wrangler.jsonc`; the ex
 For local play, run `python -m http.server 8000` in the repo and open http://localhost:8000/. Run `node test.mjs` (Node 22+) for deterministic engine checks, Classic and v0.3 regressions, and AI-v-AI simulations.
 
 The game has fixed fictional squads, simplified restarts, and a heuristic AI. Custom squad selection, straight reds, corners, substitutions, online multiplayer and a persistent league are not yet included.
+
+## Mobile interface (v0.4.1)
+
+The **Layout** menu switches between Auto (default), Mobile and Desktop without resetting the match. The preference is stored separately in this browser. The same menu offers Fit to screen and Larger pitch (scroll on short displays). Phones and touch tablets use the mobile layout automatically; choose Desktop to restore the original interface.
+
+- Portrait mode rotates the pitch: violet attacks up, gold attacks down. Group movement arrows and shot aim labels follow the rotated pitch.
+- The bottom tray keeps player selection, commands, team movement and end-turn controls within reach. Tap **Players** or **Targets** for a larger list-based alternative to selecting small pitch cells. Tap **View pitch** to close the tray and inspect the whole board.
+- Select a command, choose a destination, inspect the odds and confirm. **Details** opens the original probability breakdown. **Team** provides tactical instructions and group movement, including selection by unit or individual players.
+- Mobile end-turn confirmation helps prevent accidental loss of remaining points. Existing saves and Classic/v0.3/v0.4 rules remain compatible; the match engine is unchanged.

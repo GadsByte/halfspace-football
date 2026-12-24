@@ -28,6 +28,77 @@ let s,
   edits = {},
   editPlayer = null,
   group = null, restartPick = null;
+const layoutKey = "halfspace-ui-v1";
+const phoneMedia = matchMedia("(max-width: 700px), (pointer: coarse) and (max-width: 1100px)");
+const portraitMedia = matchMedia("(orientation: portrait)");
+let layoutPreference = "auto", pitchPreference = "fit", mobile = false, portrait = false, mobilePage = null, mobileSpecialStamp = "", renderedSheet = null;
+try { const saved = localStorage.getItem(layoutKey); if (["auto","mobile","desktop"].includes(saved)) layoutPreference = saved; if(localStorage.getItem("halfspace-pitch-v1")==="large")pitchPreference="large"; } catch {}
+function syncLayout() {
+  mobile = layoutPreference === "mobile" || (layoutPreference === "auto" && phoneMedia.matches);
+  portrait = mobile && portraitMedia.matches;
+  document.body.classList.toggle("mobile-ui", mobile);
+  document.body.classList.toggle("portrait-pitch", portrait);
+  document.body.classList.toggle("large-pitch", mobile&&pitchPreference==="large");
+  $("mobile-dock").hidden = !mobile;
+  $("layout-option").setAttribute("aria-label", "Interface layout: " + layoutPreference + " (" + (mobile ? "mobile" : "desktop") + ")");
+}
+function layoutMenu() {
+  modal('<h2>Interface layout</h2><p>Change the layout at any time without restarting your match.</p>'+
+    [["auto","Auto · follow device"],["mobile","Mobile · touch controls"],["desktop","Desktop · original layout"]].map(([v,label])=>button(label,"ui-"+v,"wide "+(layoutPreference===v?"active":""))).join("")+'<hr><h3>Mobile pitch size</h3><p>Fit shows the full pitch. Larger uses bigger squares with scrolling on short displays.</p>'+[["fit","Fit to screen"],["large","Larger pitch"]].map(([v,label])=>button(label,"pitch-size-"+v,"wide "+(pitchPreference===v?"active":""))).join(""));
+}
+const goalLabel = y => (portrait ? ["Left","Centre","Right"] : ["Top","Centre","Bottom"])[y-3];
+const sheetTitle = {commands:"Player commands",players:"Select player",targets:"Choose target",team:"Team movement",review:"Review action"};
+function openSheet(page) { mobilePage = page; render(); }
+function sheetHeader(page) {
+  return '<div class="sheet-top"><b>'+ (sheetTitle[page] || "Match controls") +'</b>'+button("View pitch","mobile-pitch","sheet-close")+'</div>';
+}
+function mobilePlayerList() {
+  const list = activePlayers(s).filter(p=>group ? p.t===s.t&&!isKeeper(s,p) : p.t===actingTeam(s));
+  const team = actingTeam(s);
+  return '<p class="hint">'+(group?"Tap players to add or remove them from the group.":club(team)+" · select a player to view commands and attributes.")+'</p><div class="mobile-player-list">'+list.map(p=>{
+    const selectedNow = group ? group.ids.has(p.id) : p.id===selected;
+    return '<button data-do="mobile-player-'+p.id+'" class="mobile-player '+(selectedNow?"active":"")+'" aria-pressed="'+selectedNow+'"><span class="mobile-shirt '+(p.t?"away":"")+'">'+shirt(p)+'</span><span class="mobile-player-name"><b>'+p.name+(p.id===s.ball?" · ⚽":"")+'</b><small>'+(isKeeper(s,p)?"Keeper":p.role)+(p.yellows?" · Booked":"")+'</small></span><span class="mobile-player-meters"><b>'+p.e+'%</b><small>'+(revised(s)&&!isKeeper(s,p)?Number(p.mp||0)+" MP":p.used+"/2 actions")+'</small></span></button>';
+  }).join("")+'</div>'+(group?button("Group controls","mobile-team","wide primary"):"");
+}
+function screenDirection(dx,dy) { return portrait ? [dy,-dx] : [dx,dy]; }
+function destinationName(a,p) {
+  const q=activePlayers(s).find(q=>q.x===a.x&&q.y===a.y);
+  if(q) return "#"+shirt(q)+" "+q.name+(q.t!==p.t?" · Opponent":"");
+  const [dx,dy]=screenDirection(a.x-p.x,a.y-p.y);
+  const moves=[dy?(dy<0?"↑ ":"↓ ")+Math.abs(dy):"",dx?(dx<0?"← ":"→ ")+Math.abs(dx):""].filter(Boolean).join(" · ");
+  return (moves||"Selected square")+" · ("+(a.x+1)+","+(a.y+1)+")";
+}
+function targetRisk(a) {
+  const pr=a.preview; if(!pr)return "";
+  if(pr.threats)return pr.threats.some(o=>o.direct)?"Blocked lane":pr.threats.length?"Contested lane":"Clear lane";
+  if(pr.type==="tackle")return pr.penalty?"Penalty risk "+pr.penalty+"%":pr.foul?"Foul risk "+pr.foul+"%":"";
+  if(pr.type==="cross")return "Delivery "+pr.delivery+"%";
+  return "";
+}
+function mobileTargets(targets,p) {
+  const distinct = new Map();
+  for(const a of targets) {
+    const key=a.x+","+a.y;
+    if(!distinct.has(key)||distinct.get(key).chance<a.chance)distinct.set(key,a);
+  }
+  return '<p class="hint">'+kind+' · select a highlighted square on the pitch or choose below.</p><div class="mobile-target-list">'+[...distinct.values()].sort((a,b)=>b.chance-a.chance||dist(a,p)-dist(b,p)||a.y-b.y||a.x-b.x).map(a=>button('<span>'+destinationName(a,p)+(targetRisk(a)?'<small>'+targetRisk(a)+'</small>':"")+'</span><b>'+(a.chance<100?a.chance+"%":a.mp? a.mp+" MP":a.cost+" CP")+'</b>',"mobile-target-"+(a.x+15*a.y),"mobile-target "+(pick?.x===a.x&&pick?.y===a.y?"active":""))).join("")+'</div>'+button("Cancel action","cancel","wide");
+}
+function mobileDock(p,mp,over,auto,plan,unitPlan){
+  if(!mobile)return;
+  const target = pick && activePlayers(s).find(q=>q.x===pick.x&&q.y===pick.y);
+  const choice = pick ? (kind==="Shoot" ? goalLabel(pick.y) : target ? "#"+shirt(target)+" "+target.name : destinationName(pick,p).split(" · (")[0]) : "choose target";
+  let status=over?"Full time":s.half?"Half-time":s.pending?(s.pending.kind==="penalty"?"Penalty awarded":"Choose replacement keeper"):auto?(paused?"Computer paused":"Computer playing…"):group?group.ids.size+" players selected":plan?"Team instructions":kind?kind+" · "+choice:"#"+shirt(p)+" "+p.name+(p.id===s.ball?" · ⚽":"");
+  const info='<div class="dock-info"><b>'+status+'</b><span>'+s.cp+' CP'+(revised(s)?' · '+mp+' MP':'')+'</span></div>';
+  let controls="";
+  if(over||s.half||s.pending&&!auto)controls=button("Match controls","mobile-commands","primary");
+  else if(auto) controls=button(paused?"Continue":"Pause","pause","dark")+button("Match stats","report");
+  else if(group) controls=button("Players","mobile-players")+button("Group controls","mobile-team")+ (unitPlan?.moves.length?button("Confirm "+unitPlan.moves.length+" tiles","group-confirm","primary"):button("Exit group","group-close","dark"));
+  else if(plan) controls=button("Team controls","mobile-team")+button("Cancel","plan-cancel")+ (plan.moves.length&&!plan.invalid.length?button("Confirm plan","plan-confirm","primary"):button("View pitch","mobile-pitch"));
+  else if(pick) controls=button(kind==="Shoot"?"Aim":"Targets",kind==="Shoot"?"mobile-commands":"mobile-targets")+button("Details","mobile-review")+button("Confirm · "+pick.chance+"%","confirm","primary");
+  else if(kind) controls=button(kind==="Shoot"?"Aim at goal":"Targets",kind==="Shoot"?"mobile-commands":"mobile-targets","primary")+button("Commands","mobile-commands")+button("Cancel","cancel");
+  else controls=button("Players","mobile-players")+button("Commands","mobile-commands","primary")+(revised(s)?button("Team","mobile-team"):"")+button("End turn","mobile-end","dark");
+  $("mobile-dock").innerHTML=info+'<div class="dock-actions">'+controls+'</div>';
+}
 const modes = ["Standard", "Easy", "Expert", "Local versus"];
 const drills = [
   "Full match",
@@ -140,6 +211,7 @@ function act(a) {
   try { play(s,a); } catch(error){ $("feed").textContent=error.message;return; }
   save();
   reset();
+  mobilePage=null;
   if(a?.kind==="GroupPlan"&&previousGroup&&s.turn===turn)group={...previousGroup,dx:null,dy:null,overrides:{}};
   if (s.turn !== turn && s.mode === "Local versus" && !s.half && !finished(s)) {
     modal(
@@ -221,8 +293,8 @@ function render() {
     s.forms[t] +
     " &nbsp; " +
     (t
-      ? (s.mode === "Local versus" ? "Player 2" : "CPU") + " ←"
-      : "Player 1 →") +
+      ? (s.mode === "Local versus" ? "Player 2" : "CPU") + (portrait?" ↓":" ←")
+      : "Player 1 "+(portrait?"↑":"→")) +
     '</small></div><div class="shield ' +
     (t ? "away" : "") +
     '">' +
@@ -312,7 +384,7 @@ function render() {
       name +
       '" tabindex="' +
       (q || target || editTarget ? 0 : -1) +
-      '" data-do="cell' +
+      '" style="--pitch-x:'+(x+1)+';--pitch-y:'+(y+1)+';--portrait-row:'+(15-x)+'" data-do="cell' +
       i +
       '" class="cell ' +
       (!q ? "empty " : q === p&&!group ? "chosen " : "")+(q&&group?.ids.has(q.id)?" group-chosen ":"") +
@@ -364,6 +436,8 @@ function render() {
     "</div>";
   if(!revised(s)&&!over&&!s.half) html+='<p class="hint">Classic rules. Choose New match to play the tactical movement update.</p>';
   if(revised(s)&&!over&&!s.half) html+='<div class="player-move"><small>'+ (isKeeper(s,p)?"Keeper · CP movement":p.t!==s.t?"Opponent":p.mp?(p.id===s.ball?"MP ready when off ball":Number(p.mp)+" MP available"):"MP spent")+'</small><small>Sprint: '+(sprintRange(p)<=1?"Pace too low":p.id===s.ball?"Off ball only":overhaul(s)&&p.sprintUsed?"Sprint used":!overhaul(s)&&!isKeeper(s,p)&&!p.mp?"MP spent":p.e<6?"Low energy":s.cp<2?"Needs 2 CP":p.used>=2?"Action limit":sprintRange(p)+" cells")+'</small></div>';
+  const playerInfo = html;
+  let teamHtml="", actionHtml="", reviewHtml="", extraHtml="";
   if (over) {
     html =
       "<small>Full time</small><h2>" +
@@ -397,6 +471,7 @@ function render() {
   } else if(s.pending){
     html=restartPanel();
   } else {
+    html="";
     if(overhaul(s)){
       html+=group?groupPanel(unitPlan):button("Group move","group-open","wide dark");
     }
@@ -414,6 +489,7 @@ function render() {
       }
       html+='</details></div>';
     }
+    teamHtml=html; html="";
     if(!plan&&!group) html +=
       '<div class="actions">' +
       [...new Set(actions.map((a) => a.kind))]
@@ -426,13 +502,14 @@ function render() {
         )
         .join("") +
       "</div>";
+    actionHtml=html; html="";
     if (!plan && !group && kind === "Shoot")
       html +=
         '<p class="hint">Aim at goal</p><div class="actions">' +
         targets
           .map((a) =>
             button(
-              ["Top", "Centre", "Bottom"][a.y - 3] + " " + a.chance + "%",
+              goalLabel(a.y) + " " + a.chance + "%",
               "aim" + a.y,
               pick?.y === a.y ? "active" : "",
             ),
@@ -440,7 +517,7 @@ function render() {
           .join("") +
         "</div>";
     if(!plan&&!group&&kind==="Cross"&&pick){
-      html+='<p class="hint">Choose first-time shot target</p><div class="actions">'+targets.filter(a=>a.to===pick.to).map(a=>button(["Top","Centre","Bottom"][a.goalY-3]+" "+a.chance+"%","crossaim"+a.goalY,pick.goalY===a.goalY?"active":"")).join("")+'</div>';
+      html+='<p class="hint">Choose first-time shot target</p><div class="actions">'+targets.filter(a=>a.to===pick.to).map(a=>button(goalLabel(a.goalY)+" "+a.chance+"%","crossaim"+a.goalY,pick.goalY===a.goalY?"active":"")).join("")+'</div>';
     }
     if (!plan && !group && pick)
       html +=
@@ -471,10 +548,33 @@ function render() {
             : "Choose an action or another player.") +
         "</p>";
     if (!plan && !group && kind) html += button("Cancel", "cancel", "wide");
-    html += button("End turn →", "end", "wide dark");
+    reviewHtml=html;
+    extraHtml=button("End turn →", mobile?"mobile-end":"end", "wide dark")+(mobile?button("Match stats & log","report","wide"):"");
+    html=playerInfo+teamHtml+actionHtml+reviewHtml+extraHtml;
   }
   if (s.drill&&!s.pending) html += button("Reset practice", "again", "wide");
-  $("panel").innerHTML = html;
+  const special=over||s.half||auto||!!s.pending;
+  if(mobile) {
+    if(special&&mobilePage && mobilePage!=="commands")mobilePage="commands";
+    const stamp=(s.pending&&!auto||over||s.half)?s.turn+":"+(s.pending?.kind??(over?"over":"half")):"";
+    if(stamp&&stamp!==mobileSpecialStamp)mobilePage="commands";
+    mobileSpecialStamp=stamp;
+    let content=html;
+    if(!special){
+      if(mobilePage==="players")content=mobilePlayerList();
+      else if(mobilePage==="targets"&&kind&&kind!=="Shoot")content=mobileTargets(targets,p);
+      else if(mobilePage==="team"||group||plan)content=teamHtml+extraHtml;
+      else if(mobilePage==="review"&&pick)content=reviewHtml;
+      else content='<details class="mobile-attributes"><summary>#'+shirt(p)+' '+p.name+' · '+p.role+' · '+p.e+'%</summary>'+playerInfo+'</details>'+ actionHtml + reviewHtml + (revised(s)?button("Team movement & tactics","mobile-team","wide dark"):"")+extraHtml+(s.drill?button("Reset practice","again","wide"):"");
+    }
+    $("panel").innerHTML=sheetHeader(mobilePage)+ '<div class="sheet-body">'+content+'</div>';
+    $("panel").classList.toggle("sheet-open",!!mobilePage);
+    $("panel").inert=!mobilePage;
+    if(renderedSheet!==mobilePage){$("panel").scrollTop=0;renderedSheet=mobilePage;}
+    mobileDock(p,mp,over,auto,plan,unitPlan);
+  }else{
+    $("panel").classList.remove("sheet-open"); $("panel").inert=false; $("panel").innerHTML=html;
+  }
 }
 function restartPanel(){
   const penalty=s.pending.kind==="penalty", opts=activePlayers(s).filter(p=>p.t===s.pending.team).flatMap(p=>legal(s,p.id));
@@ -488,11 +588,12 @@ function restartPanel(){
   return html+"</div>";
 }
 function groupPanel(plan){
-  let html='<div class="group-panel"><div class="row"><b>Group movement</b>'+button("Close","group-close")+'</div><p class="hint">Drag a box on desktop or tap players. Choose a line or select individual players.</p><div class="actions group-lines">'+["defence","midfield","attack","all"].map(k=>button(k[0].toUpperCase()+k.slice(1),"group-line-"+k)).join("")+button("Clear","group-clear")+'</div><div class="row"><small>'+group.ids.size+' selected</small><b>0 CP</b></div><div class="group-controls"><div class="direction-grid">';
-  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
-    if(!dx&&!dy){html+='<span class="direction-centre">DIR</span>';continue;}
-    const arrow=dy===-1?dx===-1?"↖":dx===0?"↑":"↗":dy===0?dx===-1?"←":"→":dx===-1?"↙":dx===0?"↓":"↘";
-    html+='<button aria-label="Move '+(dy<0?"up ":dy>0?"down ":"")+(dx<0?"left":dx>0?"right":"")+'" data-do="group-dir-'+(dx+1)+(dy+1)+'" class="'+(group.dx===dx&&group.dy===dy?"active":"")+'">'+arrow+'</button>';
+  let html='<div class="group-panel"><div class="row"><b>Group movement</b>'+button("Close","group-close")+'</div><p class="hint">'+(mobile?"Choose a line or use Players to select individuals.":"Drag a box on desktop or tap players. Choose a line or select individual players.")+'</p>'+(mobile?button("Choose individual players","mobile-players","wide"):"")+'<div class="actions group-lines">'+["defence","midfield","attack","all"].map(k=>button(k[0].toUpperCase()+k.slice(1),"group-line-"+k)).join("")+button("Clear","group-clear")+'</div><div class="row"><small>'+group.ids.size+' selected</small><b>0 CP</b></div><div class="group-controls"><div class="direction-grid">';
+  for(let sy=-1;sy<=1;sy++)for(let sx=-1;sx<=1;sx++){
+    const dx=portrait?-sy:sx,dy=portrait?sx:sy;
+    if(!sx&&!sy){html+='<span class="direction-centre">DIR</span>';continue;}
+    const arrow='<span aria-hidden="true" class="direction-arrow" style="--arrow-rotation:'+(Math.atan2(sx,-sy)*180/Math.PI)+'deg">↑</span>';
+    html+='<button aria-label="Move '+(sy<0?"up ":sy>0?"down ":"")+(sx<0?"left":sx>0?"right":"")+'" data-do="group-dir-'+(dx+1)+(dy+1)+'" class="'+(group.dx===dx&&group.dy===dy?"active":"")+'">'+arrow+'</button>';
   }
   html+='</div><div class="group-distance"><small>Cells</small><div class="actions">'+[1,2,3].map(n=>button(n,"group-dist-"+n,group.distance===n?"active":"")).join("")+'</div></div></div>';
   if(plan){
@@ -532,14 +633,37 @@ function fresh(ids, formations, mode, drill, ruleset="overhaul") {
     ruleset,
   );
   paused = false;
+  mobilePage=null;
   save();
   reset();
   close();
 }
 document.onclick = (e) => {
-  const cmd = e.target.closest("button")?.dataset.do;
+  let cmd = e.target.closest("button")?.dataset.do;
   if (!cmd) return;
   if (cmd === "close") return close();
+  if(cmd.startsWith("pitch-size-")){
+    const preference=cmd.slice(11);
+    if(["fit","large"].includes(preference)){pitchPreference=preference;try{localStorage.setItem("halfspace-pitch-v1",preference)}catch{}syncLayout();return close();}
+  }
+  if(cmd.startsWith("ui-")){
+    const preference=cmd.slice(3);
+    if(["auto","mobile","desktop"].includes(preference)){
+      layoutPreference=preference; try{localStorage.setItem(layoutKey,preference)}catch{}
+      mobilePage=null; mobileSpecialStamp=""; syncLayout(); return close();
+    }
+  }
+  if(cmd==="mobile-pitch"){mobilePage=null;return render();}
+  if(cmd==="mobile-commands")return openSheet("commands");
+  if(cmd==="mobile-review")return openSheet("review");
+  if(cmd==="mobile-players")return openSheet("players");
+  if(cmd==="mobile-targets")return openSheet("targets");
+  if(cmd==="mobile-team")return openSheet("team");
+  if(cmd==="mobile-end"&&!cpu()&&!s.pending&&!s.half&&!finished(s)){
+    return modal('<h2>End your turn?</h2><p>Unused command and movement points expire.</p>'+button("End turn","mobile-end-confirm","wide dark"));
+  }
+  if(cmd==="mobile-end-confirm"&&!cpu()&&!s.pending&&!s.half&&!finished(s)){dlg.close();return act(null);}
+
   if (cmd === "report") return report();
   if (cmd === "setup") return setup();
   if (cmd === "start")
@@ -558,6 +682,7 @@ document.onclick = (e) => {
     );
     save();
     reset();
+    mobilePage=null;
     return render();
   }
   if (cmd === "pause") {
@@ -565,6 +690,13 @@ document.onclick = (e) => {
     return render();
   }
   if (cpu() || s.half || finished(s)) return;
+  if(cmd.startsWith("mobile-player-")&&!s.pending){
+    const q=s.ps[+cmd.slice(14)];
+    if(!q||!activePlayers(s).includes(q)||q.t!==actingTeam(s))return;
+    if(group){if(isKeeper(s,q))return;if(group.ids.has(q.id))group.ids.delete(q.id);else group.ids.add(q.id);delete group.overrides[q.id];return render();}
+    selected=q.id;kind=pick=tactical=editPlayer=null;edits={};mobilePage="commands";return render();
+  }
+  if(cmd.startsWith("mobile-target-"))cmd="cell"+cmd.slice(14);
   if(s.pending){
     if(cmd==="restart-confirm"&&restartPick)return act(restartPick);
     if(cmd.startsWith("restart-"))restartPick=legal(s,+cmd.slice(8))[0]||null;
@@ -574,9 +706,9 @@ document.onclick = (e) => {
     }
     return render();
   }
-  if(cmd==="group-open"&&overhaul(s)){group={ids:new Set(),dx:null,dy:null,distance:1,overrides:{}};kind=pick=tactical=editPlayer=null;return render();}
+  if(cmd==="group-open"&&overhaul(s)){if(mobile)mobilePage="team";group={ids:new Set(),dx:null,dy:null,distance:1,overrides:{}};kind=pick=tactical=editPlayer=null;return render();}
   if(group){
-    if(cmd==="group-close"){group=null;return render();}
+    if(cmd==="group-close"){group=null;if(mobile)mobilePage=null;return render();}
     if(cmd==="group-clear"){group.ids.clear();group.overrides={};}
     else if(cmd.startsWith("group-line-")){group.ids=new Set(groupIds(s,cmd.slice(11)));group.overrides={};}
     else if(cmd.startsWith("group-dir-")){const d=cmd.slice(10);group.dx=+d[0]-1;group.dy=+d[1]-1;}
@@ -598,12 +730,12 @@ document.onclick = (e) => {
     if(name==="confirm"&&tactical){
       const plan=makePlan(s,tactical,edits);
       if(plan.moves.length&&!plan.invalid.length)return act(plan);
-    }else if(name==="cancel"){tactical=editPlayer=null;edits={};}
+    }else if(name==="cancel"){tactical=editPlayer=null;edits={};if(mobile)mobilePage=null;}
     else if(name==="reset"){edits={};editPlayer=null;}
     else if(availableInstructions(s).includes(name)){tactical=name;edits={};editPlayer=null;kind=pick=null;}
     return render();
   }
-  if(tactical && cmd.startsWith("edit-")){editPlayer=+cmd.slice(5);return render();}
+  if(tactical && cmd.startsWith("edit-")){editPlayer=+cmd.slice(5);if(mobile)mobilePage=null;return render();}
   if(tactical && cmd.startsWith("hold-")){
     const id=+cmd.slice(5),plan=makePlan(s,tactical,edits);
     if(Object.hasOwn(edits,id)&&edits[id]===null)delete edits[id];
@@ -619,14 +751,15 @@ document.onclick = (e) => {
     if(tactical){
       const plan=makePlan(s,tactical,edits);
       const target=editPlayer!=null&&plan.options[editPlayer]?.find(same);
-      if(target){edits[editPlayer]={x:target.x,y:target.y};editPlayer=null;}
+      if(target){edits[editPlayer]={x:target.x,y:target.y};editPlayer=null;if(mobile)mobilePage="team";}
       else if(q && Object.hasOwn(plan.options,q.id))editPlayer=q.id;
       return render();
     }
-    if (hit) pick = hit;
+    if (hit) {pick = hit;if(mobile)mobilePage=kind==="Cross"?"review":null;}
     else if (q) {
       selected = q.id;
       kind = pick = null;
+      if(mobile)mobilePage="commands";
     } else return;
   } else if(cmd.startsWith("crossaim")&&pick){pick=legal(s,selected).find(a=>a.kind==="Cross"&&a.to===pick.to&&a.goalY===+cmd.slice(8));}
   else if (cmd.startsWith("aim"))
@@ -636,12 +769,13 @@ document.onclick = (e) => {
   else {
     kind = cmd === "cancel" ? null : cmd;
     pick = null;
+    if(mobile)mobilePage=kind==="Shoot"?"commands":null;
   }
   render();
 };
 $("guide").onclick = () =>
   modal(
-    "<h2>How to play</h2><p>Violet attacks right. Gold attacks left. Select a player, choose a command and confirm a highlighted target. Each team has 4 CP; each player can spend CP twice per turn.</p><h3>v0.4 · Move the unit</h3><p>Each outfielder has 2 MP (STA 1–3) or 3 MP (STA 4–5). Each tile costs 1 energy, 0 CP. Tap Group move, select a line or individual players (drag a box with a mouse), choose direction and distance, then confirm. Team instructions remain available. Sprint is 2 CP and does not use MP; one sprint or slide per player per turn. Pace controls range.</p><h3>Pass, cross and shoot</h3><p>Ground passes account for all interception threats. Loft passes bypass interior defenders. Cross from a wide final-third cell to an onside teammate in the box; choose the first-time shot target. The 2-CP cross includes the shot if delivered and ends the turn. Shots show keeper positioning, accuracy and save risk.</p><h3>Defending and discipline</h3><p>Standing tackle costs 1 CP. Slide tackle costs 2 CP, targets the opposing carrier within sprint range and can concede a foul, yellow card or penalty on failure. Two yellows result in dismissal. Free kicks are simplified possession restarts. An awarded penalty has its own prompt. Clearance costs 1 CP, creates a loose ball upfield and ends your turn.</p><p>v0.3 retains its one-MP movement and old tackle/shot rules. Classic uses the original CP movement. Start a new match to change ruleset. Play 24 rounds with a half-time break.</p>"+
+    "<h2>How to play</h2><p>Violet attacks right (up in portrait mode). Gold attacks left (down in portrait mode). Select a player, choose a command and confirm a highlighted target. Each team has 4 CP; each player can spend CP twice per turn.</p><h3>v0.4 · Move the unit</h3><p>Each outfielder has 2 MP (STA 1–3) or 3 MP (STA 4–5). Each tile costs 1 energy, 0 CP. Tap Group move, select a line or individual players (drag a box with a mouse), choose direction and distance, then confirm. Team instructions remain available. Sprint is 2 CP and does not use MP; one sprint or slide per player per turn. Pace controls range.</p><h3>Pass, cross and shoot</h3><p>Ground passes account for all interception threats. Loft passes bypass interior defenders. Cross from a wide final-third cell to an onside teammate in the box; choose the first-time shot target. The 2-CP cross includes the shot if delivered and ends the turn. Shots show keeper positioning, accuracy and save risk.</p><h3>Defending and discipline</h3><p>Standing tackle costs 1 CP. Slide tackle costs 2 CP, targets the opposing carrier within sprint range and can concede a foul, yellow card or penalty on failure. Two yellows result in dismissal. Free kicks are simplified possession restarts. An awarded penalty has its own prompt. Clearance costs 1 CP, creates a loose ball upfield and ends your turn.</p><p>v0.3 retains its one-MP movement and old tackle/shot rules. Classic uses the original CP movement. Start a new match to change ruleset. Play 24 rounds with a half-time break.</p><h3>Mobile controls</h3><p>Layout automatically adapts to your screen. Use Layout to switch manually. Players and Targets provide large list buttons as an alternative to tapping the pitch. Commands opens the selected player's available actions; View pitch closes the tray. Review the odds before confirming.</p>"+
       button("Set up a practice drill","setup","wide primary"));
 
 let drag=null,suppressCellClick=false;
@@ -663,11 +797,13 @@ window.addEventListener("pointerup",e=>{
   const d=drag;drag=null;$("drag-box")?.remove();
   if(!d.started||!group)return;
   const rect=field.getBoundingClientRect(),x0=Math.min(d.x,e.clientX),x1=Math.max(d.x,e.clientX),y0=Math.min(d.y,e.clientY),y1=Math.max(d.y,e.clientY);
-  const ids=activePlayers(s).filter(p=>p.t===s.t&&!isKeeper(s,p)).filter(p=>{const x=rect.left+(p.x+.5)*rect.width/15,y=rect.top+(p.y+.5)*rect.height/9;return x>=x0&&x<=x1&&y>=y0&&y<=y1;}).map(p=>p.id);
+  const ids=activePlayers(s).filter(p=>p.t===s.t&&!isKeeper(s,p)).filter(p=>{const x=rect.left+(portrait?(p.y+.5)/9:(p.x+.5)/15)*rect.width,y=rect.top+(portrait?(14.5-p.x)/15:(p.y+.5)/9)*rect.height;return x>=x0&&x<=x1&&y>=y0&&y<=y1;}).map(p=>p.id);
   group.ids=new Set(ids);group.overrides={};suppressCellClick=true;setTimeout(()=>{suppressCellClick=false;},300);render();
 });
 window.addEventListener("pointercancel",()=>{drag=null;$("drag-box")?.remove();});
 $("setup").onclick = setup;
+$("layout-option").onclick = layoutMenu;
+for(const mq of [phoneMedia,portraitMedia])mq.addEventListener("change",()=>{syncLayout(); render();});
 $("report").onclick = report;
 try {
   s = JSON.parse(localStorage.getItem(key));
@@ -680,6 +816,7 @@ if (!s)
     "Standard",
     crypto.getRandomValues(new Uint32Array(1))[0] & 0x7ffffffe,
   );
+syncLayout();
 reset();
 save();
 render();
